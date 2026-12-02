@@ -6,11 +6,10 @@ import WallmonCore
 public final class DashboardView: NSView {
     public let dashboard: DashboardLayers
 
-    /// The dashboard layout is computed in a top-left-origin space, and DashboardLayers marks
-    /// its root layer `isGeometryFlipped`. For a layer-hosting view AppKit drives the backing
-    /// layers flipped state from this property instead: it reset the roots flag to `false`
-    /// when the layer was assigned, which rendered the whole dashboard vertically mirrored.
-    /// The view draws nothing itself and handles no events, so flipping it is safe.
+    /// The dashboard layout is computed in a top-left-origin space. For a layer-hosting view,
+    /// AppKit derives the backing layer's flipped geometry from this property, so the view
+    /// itself must be flipped for the hosted layer tree to render in that space. The view
+    /// draws nothing and handles no events.
     public override var isFlipped: Bool { true }
 
     public init(frame: NSRect, scale: CGFloat, config: Config) {

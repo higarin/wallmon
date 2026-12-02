@@ -40,7 +40,10 @@ public final class DashboardLayers {
         self.scale = scale
         self.config = config
         self.showsStats = showsStats
-        // Top-left origin, matching how the layout stacks rows from the top.
+        // Top-left origin, matching how the layout stacks rows from the top. This flag alone
+        // does not decide the rendered orientation: in the live window AppKit derives the
+        // hosted root's flipped geometry from DashboardView.isFlipped, and the offscreen
+        // renderer flips its bitmap context instead (see OffscreenRenderer).
         root.isGeometryFlipped = true
         root.frame = CGRect(origin: .zero, size: size)
         for t in textLayers {

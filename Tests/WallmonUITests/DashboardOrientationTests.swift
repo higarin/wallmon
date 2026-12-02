@@ -12,6 +12,9 @@ import WallmonCore
 /// never caught it because it flips its bitmap context itself. These tests pin both halves of
 /// the contract: the frames the layout produces, and the flipped geometry surviving into the
 /// real view/window the app presents.
+///
+/// Only the window test can catch a flip regression, because it exercises the real view;
+/// the frame tests pin the layout's top-left-origin conventions and pass either way.
 @MainActor
 final class DashboardOrientationTests: XCTestCase {
     private let size = CGSize(width: 1728, height: 1117)
@@ -31,6 +34,18 @@ final class DashboardOrientationTests: XCTestCase {
         window.contentView = view
         view.layoutSubtreeIfNeeded()
         XCTAssertTrue(view.dashboard.root.isGeometryFlipped)
+        // The flag must also survive the window being shown, resized, and its backing
+        // properties changing: AppKit re-derives the hosted layer's geometry at those
+        // moments too, not only when the layer is first assigned.
+        window.orderFrontRegardless()
+        XCTAssertTrue(view.dashboard.root.isGeometryFlipped, "after the window is shown")
+        window.setFrame(NSRect(x: 0, y: 0, width: 1280, height: 800), display: true)
+        view.layoutSubtreeIfNeeded()
+        XCTAssertTrue(view.dashboard.root.isGeometryFlipped, "after the window is resized")
+        view.viewDidChangeBackingProperties()
+        XCTAssertTrue(view.dashboard.root.isGeometryFlipped, "after backing properties change")
+        view.dashboard.setSize(CGSize(width: 1280, height: 800), scale: 1)
+        XCTAssertTrue(view.dashboard.root.isGeometryFlipped, "after the dashboard resizes")
     }
 
     func testTitleSitsInTopRegionAndLoadInBottomRegion() {
@@ -65,5 +80,28 @@ final class DashboardOrientationTests: XCTestCase {
         XCTAssertEqual(pts[0].y, 0, accuracy: 0.001)    // 0% sits on the bottom axis
         XCTAssertEqual(pts[1].y, 74, accuracy: 0.001)   // 100% reaches the top
         XCTAssertEqual(pts[1].x, 780, accuracy: 0.001)  // newest sample at the right edge
+    }
+
+    /// The pure geometry above is y-up; the layer is what actually decides the orientation
+    /// the user sees, by mapping points with `h - y`. Pin that mapping at the layer level.
+    func testChartLayerMapsZeroToBottomFullToTopNewestToRight() throws {
+        let chart = ChartLayer()
+        let frame = CGRect(x: 0, y: 0, width: 780, height: 74)
+        chart.setGeometry(frame: frame, u: 1, scale: 2)
+        chart.setSeries([0, 100], capacity: 2)
+        // The dot marks the newest sample: 100% at the top-right corner.
+        XCTAssertEqual(chart.dot.position.x, frame.width, accuracy: 0.001, "newest sample at the right edge")
+        XCTAssertEqual(chart.dot.position.y, 0, accuracy: 0.001, "100% at the top edge")
+        // The stroke starts at the oldest sample: 0% on the bottom edge.
+        var firstPoint: CGPoint?
+        chart.line.path?.applyWithBlock { element in
+            if firstPoint == nil { firstPoint = element.pointee.points[0] }
+        }
+        let start = try XCTUnwrap(firstPoint, "line path must have a first point")
+        XCTAssertEqual(start.y, frame.height, accuracy: 0.001, "0% on the bottom edge")
+        // The filled area reaches the bottom edge.
+        let areaBox = try XCTUnwrap(chart.area.path?.boundingBoxOfPath, "area path must exist")
+        XCTAssertEqual(areaBox.maxY, frame.height, accuracy: 0.001,
+                       "area fill must touch the bottom edge")
     }
 }
