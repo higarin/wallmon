@@ -486,8 +486,10 @@ guard let png = renderPNG(info: info, cfg: cfg, screen: screen, history: hist) e
     exit(1)
 }
 
-let minute = Calendar.current.component(.minute, from: Date())
-let fileName = (minute % 2 == 0) ? "wallpaper-a.png" : "wallpaper-b.png"
+// A unique filename per run: macOS does not reload the desktop picture when
+// it is re-set to the same path, so a fixed name would only visibly refresh
+// when the name happened to change.
+let fileName = "wallpaper-\(Int(Date().timeIntervalSince1970)).png"
 let outPath = cacheDir + "/" + fileName
 do {
     try png.write(to: URL(fileURLWithPath: outPath), options: .atomic)
@@ -503,4 +505,13 @@ print("updated \(fileName): CPU \(cpuText) MEM \(memText) DISK \(Int(info.diskPe
 if !wallpaperOK {
     logError("wallpaper could not be set by any method")
     exit(1)
+}
+
+// The new picture is in place (macOS keeps its own copy), so remove the
+// previous runs' PNGs. On failure above we exit before this point, leaving
+// the currently displayed file untouched.
+if let entries = try? FileManager.default.contentsOfDirectory(atPath: cacheDir) {
+    for entry in entries where entry.hasPrefix("wallpaper-") && entry.hasSuffix(".png") && entry != fileName {
+        try? FileManager.default.removeItem(atPath: cacheDir + "/" + entry)
+    }
 }
