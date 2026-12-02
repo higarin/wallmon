@@ -1,5 +1,7 @@
 # Build artifacts and runtime files
-wallmon
+/wallmon
 *.png
 history.json
 .DS_Store
+.build/
+/build/
