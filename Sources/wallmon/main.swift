@@ -40,12 +40,31 @@ func printStats() -> Never {
 /// Runs the resident dashboard: desktop-level windows, no Dock icon, no menu bar.
 @MainActor
 func runApp() -> Never {
+    let lock = acquireInstanceLock()
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     let controller = AppController(config: Config.load())
     app.delegate = controller
-    withExtendedLifetime(controller) { app.run() }
+    withExtendedLifetime((controller, lock)) { app.run() }
     exit(0)
+}
+
+/// Takes the single-instance lock, exiting with status 0 (so launchd's KeepAlive does not respawn)
+/// when another copy already runs. An unusable lock file only disables the guard.
+func acquireInstanceLock() -> InstanceLock? {
+    do {
+        let lock = try InstanceLock()
+        Log.app.notice("instance lock acquired: \(lock.path, privacy: .public)")
+        return lock
+    } catch InstanceLock.Failure.held {
+        Log.app.notice("another wallmon instance holds the lock; exiting")
+        FileHandle.standardError.write(Data("wallmon: another instance is already running; exiting\n".utf8))
+        exit(0)
+    } catch {
+        Log.app.error("instance lock unavailable, running unguarded: \(String(describing: error), privacy: .public)")
+        FileHandle.standardError.write(Data("wallmon: instance lock unavailable (\(error)); running unguarded\n".utf8))
+        return nil
+    }
 }
 
 /// Renders the fixed sample snapshot offscreen, by default at the 1728 x 1117 pt @2x reference size.
