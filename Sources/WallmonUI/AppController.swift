@@ -19,6 +19,10 @@ public final class AppController: NSObject, NSApplicationDelegate {
             return
         }
         let window = DesktopWindow(frame: screen.frame, background: NSColor(config.background))
+        let view = DashboardView(frame: NSRect(origin: .zero, size: screen.frame.size),
+                                 scale: screen.backingScaleFactor, config: config)
+        window.contentView = view
+        view.dashboard.apply(snapshot: .sample())
         window.orderFrontRegardless()
         windows.append(window)
         Log.window.notice("""
