@@ -52,6 +52,7 @@ public final class Sampler: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.higarin.wallmon.sampler", qos: .utility)
     private let handlerQueue: DispatchQueue
     private let handler: (Snapshot) -> Void
+    private let slowHook: (@Sendable () -> Void)?
 
     // Everything below is confined to `queue`.
     private let stats = HostStats()
@@ -70,9 +71,12 @@ public final class Sampler: @unchecked Sendable {
     /// - Parameters:
     ///   - interval: Seconds between fast samples.
     ///   - handlerQueue: Queue on which `handler` receives each snapshot.
-    public init(interval: Int, handlerQueue: DispatchQueue = .main, handler: @escaping (Snapshot) -> Void) {
+    ///   - slowHook: Extra work run on the sampler queue with every slow sample (every 30 s).
+    public init(interval: Int, handlerQueue: DispatchQueue = .main, slowHook: (@Sendable () -> Void)? = nil,
+                handler: @escaping (Snapshot) -> Void) {
         self.interval = max(1, interval)
         self.handlerQueue = handlerQueue
+        self.slowHook = slowHook
         self.handler = handler
     }
 
@@ -161,6 +165,7 @@ public final class Sampler: @unchecked Sendable {
         disk = stats.rootDisk()
         computerName = HostStats.computerName()
         addresses = NetworkAddresses.current()
+        slowHook?()
     }
 
     private func scheduleNetworkRefresh() {
