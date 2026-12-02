@@ -1,6 +1,6 @@
 import Darwin
 
-/// An IPv4 or IPv6 address held as raw bytes in network order.
+/// An IPv4 address as a host-order integer, or an IPv6 address as its 16 raw bytes in network order.
 public enum IPAddress: Equatable, Hashable, Sendable, CustomStringConvertible {
     case v4(UInt32) // host byte order
     case v6([UInt8]) // 16 bytes
@@ -41,6 +41,7 @@ public enum IPAddress: Equatable, Hashable, Sendable, CustomStringConvertible {
             let mask = UInt32.max << UInt32(32 - min(32, prefixLength))
             return a & mask == n & mask
         case let (.v6(a), .v6(n)):
+            guard a.count >= 16, n.count >= 16 else { return false }
             var remaining = prefixLength
             for i in 0..<16 where remaining > 0 {
                 let bits = min(8, remaining)

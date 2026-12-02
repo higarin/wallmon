@@ -27,6 +27,14 @@ final class IPAddressTests: XCTestCase {
         XCTAssertFalse(IPAddress("fd7a:115c:a1e1::1")!.isIn(ts6, prefixLength: 48))
         XCTAssertFalse(IPAddress("100.64.0.1")!.isIn(ts6, prefixLength: 48))
     }
+
+    func testShortIPv6ByteArrayIsNeverInANetwork() {
+        let ts6 = IPAddress("fd7a:115c:a1e0::")!
+        let short = IPAddress.v6([0xFD, 0x7A, 0x11, 0x5C, 0xA1, 0xE0])
+        XCTAssertFalse(short.isIn(ts6, prefixLength: 48))
+        XCTAssertFalse(ts6.isIn(short, prefixLength: 48))
+        XCTAssertFalse(IPAddress.v6([]).isIn(.v6([]), prefixLength: 0))
+    }
 }
 
 final class LANSelectionTests: XCTestCase {
