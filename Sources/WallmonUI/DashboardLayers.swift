@@ -30,13 +30,16 @@ public final class DashboardLayers {
     public private(set) var scale: CGFloat
     public private(set) var config: Config
     public private(set) var snapshot: Snapshot?
+    /// `false` draws only the background, title and accent rule.
+    public let showsStats: Bool
     private var text: DashboardText?
     private var layout: DashboardLayout?
 
-    public init(size: CGSize, scale: CGFloat, config: Config) {
+    public init(size: CGSize, scale: CGFloat, config: Config, showsStats: Bool = true) {
         self.size = size
         self.scale = scale
         self.config = config
+        self.showsStats = showsStats
         // Top-left origin, matching how the layout stacks rows from the top.
         root.isGeometryFlipped = true
         root.frame = CGRect(origin: .zero, size: size)
@@ -50,6 +53,8 @@ public final class DashboardLayers {
         cpuLabel.string = DashboardText.cpuLabel
         memoryLabel.string = DashboardText.memoryLabel
         diskLabel.string = DashboardText.diskLabel
+        // Stats layers still get laid out, so the title and rule land exactly where the live view puts them.
+        for l in statsLayers { l.isHidden = !showsStats }
         withoutAnimation {
             applyColors()
             applyScale()
@@ -58,6 +63,12 @@ public final class DashboardLayers {
 
     private var textLayers: [CATextLayer] {
         [title, tailscale, lan, cpuLabel, cpuValue, memoryLabel, memoryValue, diskLabel, diskValue, load, timestamp]
+    }
+
+    /// Everything except the background, title and accent rule.
+    var statsLayers: [CALayer] {
+        [tailscale, lan, cpuLabel, cpuValue, cpuChart, memoryLabel, memoryValue, memoryChart,
+         diskLabel, diskValue, diskTrack, load, timestamp]
     }
 
     private var allLayers: [CALayer] {
@@ -174,7 +185,7 @@ public final class DashboardLayers {
             layer.isHidden = true
             return
         }
-        layer.isHidden = false
+        layer.isHidden = !showsStats
         setText(layer, s, font, slot, l, force: true)
     }
 

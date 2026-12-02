@@ -9,6 +9,8 @@ func printUsage() {
                wallmon --print-stats       print every sample to stdout
                wallmon --render-png <path> [--size WxH] [--scale N]
                                            render the dashboard with fixed sample values to a PNG
+               wallmon --write-fallback-wallpaper
+                                           write the title-only wallpaper and set it on every display
 
         """.utf8))
 }
@@ -98,6 +100,26 @@ func renderPNG(_ options: ArraySlice<String>) -> Never {
     }
 }
 
+/// Writes the title-only fallback wallpaper for every display and sets it as the desktop picture.
+@MainActor
+func writeFallbackWallpaper() -> Never {
+    // NSScreen needs the shared application to be initialized; it is never run.
+    NSApplication.shared.setActivationPolicy(.prohibited)
+    do {
+        let set = try FallbackWallpaper.install(config: Config.load())
+        if set.isEmpty {
+            FileHandle.standardError.write(Data("no displays; nothing set\n".utf8))
+        }
+        for (screen, url) in set {
+            print("\(screen.localizedName): \(url.path)")
+        }
+        exit(0)
+    } catch {
+        FileHandle.standardError.write(Data("fallback wallpaper failed: \(error)\n".utf8))
+        exit(1)
+    }
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 switch args.first {
 case nil:
@@ -106,6 +128,8 @@ case "--print-stats":
     printStats()
 case "--render-png":
     MainActor.assumeIsolated { renderPNG(args.dropFirst()) }
+case "--write-fallback-wallpaper" where args.count == 1:
+    MainActor.assumeIsolated { writeFallbackWallpaper() }
 default:
     printUsage()
     exit(64)

@@ -8,7 +8,7 @@ AGENT_PLIST  := $(HOME)/Library/LaunchAgents/$(LABEL).plist
 DOMAIN       := gui/$(shell id -u)
 SERVICE      := $(DOMAIN)/$(LABEL)
 
-.PHONY: all build bundle install restart uninstall test clean
+.PHONY: all build bundle install restart uninstall test fallback-wallpaper clean
 
 all: bundle
 
@@ -49,6 +49,10 @@ uninstall:
 
 test:
 	swift test
+
+# Re-run after changing background or label; the resident app never touches the system wallpaper.
+fallback-wallpaper: build
+	.build/release/wallmon --write-fallback-wallpaper
 
 clean:
 	rm -rf build

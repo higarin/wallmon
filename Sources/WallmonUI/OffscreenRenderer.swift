@@ -9,8 +9,10 @@ public enum OffscreenRenderer {
     public enum Failure: Error { case context, encode }
 
     /// Draws the dashboard for a `size`-point display at `scale` into an sRGB bitmap.
-    public static func image(config: Config, snapshot: Snapshot, size: CGSize, scale: CGFloat) throws -> CGImage {
-        let layers = DashboardLayers(size: size, scale: scale, config: config)
+    /// With `showsStats` off only the background, title and accent rule are drawn.
+    public static func image(config: Config, snapshot: Snapshot, size: CGSize, scale: CGFloat,
+                             showsStats: Bool = true) throws -> CGImage {
+        let layers = DashboardLayers(size: size, scale: scale, config: config, showsStats: showsStats)
         layers.apply(snapshot: snapshot)
         let pw = Int((size.width * scale).rounded()), ph = Int((size.height * scale).rounded())
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
