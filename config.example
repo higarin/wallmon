@@ -1,0 +1,24 @@
+# wallmon 設定ファイル
+# 書式: 1行に "key = value"、# で始まる行はコメント、空行は無視されます。
+# 未知のキーは無視され、ファイルやキーが無ければ既定値が使われます。
+# 置き場所: ~/.config/wallmon/config
+
+# 背景色 (#RRGGBB)。マシンごとに色を変えると、リモートデスクトップで
+# 繋いだ瞬間にどのマシンか判別できます。(既定: #1F3A5F)
+background = #1F3A5F
+
+# 文字色 (#RRGGBB)。(既定: #FFFFFF)
+foreground = #FFFFFF
+
+# バーやアクセントの色 (#RRGGBB)。(既定: #4CC2FF)
+accent = #4CC2FF
+
+# 壁紙に大きく表示するタイトル。未指定 (コメントアウト) の場合は
+# コンピュータ名 (例: my-mac) が使われます。
+# label = my-mac
+
+# Tailscale IP を表示する (true / false)。(既定: true)
+show-tailscale-ip = true
+
+# LAN IP (en0) を表示する (true / false)。(既定: true)
+show-lan-ip = true
