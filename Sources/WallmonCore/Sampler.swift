@@ -40,6 +40,38 @@ public struct Snapshot: Sendable {
     }
 }
 
+/// Tells whether the machine was suspended between two readings by comparing a clock that keeps
+/// counting during sleep with one that stops.
+public struct SuspendDetector: Sendable {
+    /// Minimum sleep time that counts as a suspension.
+    public static let threshold: Double = 1.0
+
+    private let nanosPerTick: Double
+    private var previous: (continuous: UInt64, absolute: UInt64)?
+
+    public init(timebase: mach_timebase_info_data_t = SuspendDetector.systemTimebase) {
+        nanosPerTick = Double(timebase.numer) / Double(timebase.denom)
+    }
+
+    public static var systemTimebase: mach_timebase_info_data_t {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        return info
+    }
+
+    /// Records a reading of both clocks (in mach ticks) and returns whether the machine slept for at
+    /// least `threshold` seconds since the previous reading. The first reading never counts.
+    public mutating func update(continuous: UInt64, absolute: UInt64) -> Bool {
+        defer { previous = (continuous, absolute) }
+        guard let previous, continuous >= previous.continuous, absolute >= previous.absolute else { return false }
+        let continuousDelta = continuous - previous.continuous
+        let absoluteDelta = absolute - previous.absolute
+        // The absolute clock stops while asleep, so the continuous clock gets ahead by the sleep time.
+        guard continuousDelta > absoluteDelta else { return false }
+        return Double(continuousDelta - absoluteDelta) * nanosPerTick / 1e9 >= Self.threshold
+    }
+}
+
 /// Periodically samples host statistics and publishes a `Snapshot` after every fast sample.
 ///
 /// All mutable state lives on a private serial queue; only immutable snapshots leave it.
@@ -49,7 +81,8 @@ public final class Sampler: @unchecked Sendable {
     static let slowLeeway = DispatchTimeInterval.seconds(3)
     static let networkDebounce = DispatchTimeInterval.seconds(1)
 
-    private let queue = DispatchQueue(label: "com.higarin.wallmon.sampler", qos: .utility)
+    private let queue = DispatchQueue(label: "com.higarin.wallmon.sampler", qos: .utility,
+                                      autoreleaseFrequency: .workItem)
     private let handlerQueue: DispatchQueue
     private let handler: (Snapshot) -> Void
     private let slowHook: (@Sendable () -> Void)?
@@ -58,6 +91,7 @@ public final class Sampler: @unchecked Sendable {
     private let stats = HostStats()
     private var interval: Int
     private var cpu = CPUUsageCalculator()
+    private var suspend = SuspendDetector()
     private var cpuHistory = RingBuffer<Double>(capacity: Sampler.historyCapacity)
     private var memoryHistory = RingBuffer<Double>(capacity: Sampler.historyCapacity)
     private var disk: DiskUsage?
@@ -99,7 +133,7 @@ public final class Sampler: @unchecked Sendable {
             monitor.start(queue: queue)
             pathMonitor = monitor
 
-            startFastTimer()
+            startFastTimer(firstDeadline: .now())
         }
     }
 
@@ -123,7 +157,8 @@ public final class Sampler: @unchecked Sendable {
             let newValue = max(1, seconds)
             guard newValue != interval else { return }
             interval = newValue
-            if fastTimer != nil { startFastTimer() }
+            // Keep the cadence: the next sample comes one new interval from now, not immediately.
+            if fastTimer != nil { startFastTimer(firstDeadline: .now() + .seconds(newValue)) }
         }
     }
 
@@ -134,11 +169,11 @@ public final class Sampler: @unchecked Sendable {
 
     // MARK: - Sampling (on `queue`)
 
-    private func startFastTimer() {
+    private func startFastTimer(firstDeadline: DispatchTime) {
         fastTimer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: queue)
         // Leeway of 10% lets the system coalesce wakeups with other timers.
-        timer.schedule(deadline: .now(), repeating: .seconds(interval),
+        timer.schedule(deadline: firstDeadline, repeating: .seconds(interval),
                        leeway: .milliseconds(interval * 100))
         timer.setEventHandler { [weak self] in self?.sampleFast() }
         timer.resume()
@@ -147,6 +182,8 @@ public final class Sampler: @unchecked Sendable {
 
     private func sampleFast() {
         let now = Date()
+        // A suspension since the previous sample would make the CPU delta span the sleep; start over.
+        if suspend.update(continuous: mach_continuous_time(), absolute: mach_absolute_time()) { cpu.reset() }
         let cpuPct = stats.cpuTicks().flatMap { cpu.update($0) }
         let memPct = stats.memoryPercent()
         // Each chart only records its own valid samples.

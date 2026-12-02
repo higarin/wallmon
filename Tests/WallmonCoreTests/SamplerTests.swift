@@ -55,3 +55,45 @@ final class SamplerTests: XCTestCase {
         }
     }
 }
+
+final class SuspendDetectorTests: XCTestCase {
+    // 1 tick = 1 ns keeps the numbers readable.
+    private let timebase = mach_timebase_info_data_t(numer: 1, denom: 1)
+    private let second: UInt64 = 1_000_000_000
+
+    func testFirstReadingNeverCounts() {
+        var d = SuspendDetector(timebase: timebase)
+        XCTAssertFalse(d.update(continuous: 100 * second, absolute: 10 * second))
+    }
+
+    func testAwakeIntervalIsNotASuspension() {
+        var d = SuspendDetector(timebase: timebase)
+        _ = d.update(continuous: 100 * second, absolute: 50 * second)
+        XCTAssertFalse(d.update(continuous: 102 * second, absolute: 52 * second))
+        // Sub-second drift stays below the threshold.
+        XCTAssertFalse(d.update(continuous: 104 * second + second / 2, absolute: 54 * second))
+    }
+
+    func testGapOfAtLeastOneSecondIsASuspension() {
+        var d = SuspendDetector(timebase: timebase)
+        _ = d.update(continuous: 100 * second, absolute: 50 * second)
+        XCTAssertTrue(d.update(continuous: 103 * second, absolute: 52 * second))
+        // The baseline moves on, so the next awake interval is clean again.
+        XCTAssertFalse(d.update(continuous: 105 * second, absolute: 54 * second))
+    }
+
+    func testTimebaseIsApplied() {
+        // 125/3 ns per tick, as on Apple silicon: 24_000_000 ticks = 1 s.
+        var d = SuspendDetector(timebase: mach_timebase_info_data_t(numer: 125, denom: 3))
+        _ = d.update(continuous: 0, absolute: 0)
+        XCTAssertFalse(d.update(continuous: 23_000_000, absolute: 0))
+        _ = d.update(continuous: 0, absolute: 0)
+        XCTAssertTrue(d.update(continuous: 24_000_000, absolute: 0))
+    }
+
+    func testLiveClocksAreNotASuspension() {
+        var d = SuspendDetector()
+        _ = d.update(continuous: mach_continuous_time(), absolute: mach_absolute_time())
+        XCTAssertFalse(d.update(continuous: mach_continuous_time(), absolute: mach_absolute_time()))
+    }
+}
