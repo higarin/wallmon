@@ -19,13 +19,15 @@ func printStats() -> Never {
     fmt.dateFormat = "HH:mm:ss"
     print("name: \(HostStats.computerName())")
     while true {
+        let net = NetworkAddresses.current()
         let cpuPct = stats.cpuTicks().flatMap { cpu.update($0) }
         let disk = stats.rootDisk()
         let load = stats.loadAverage()
         let diskText = disk.map { String(format: "%5.1f%% free %.0f GB", $0.usedPercent, $0.freeGB) } ?? "-"
         let loadText = load.map { String(format: "%.2f %.2f %.2f", $0.one, $0.five, $0.fifteen) } ?? "-"
         print("\(fmt.string(from: Date()))  cpu \(percentText(cpuPct))  mem \(percentText(stats.memoryPercent()))"
-              + "  disk \(diskText)  load \(loadText)")
+              + "  disk \(diskText)  load \(loadText)"
+              + "  lan \(net.lan?.description ?? "-")  tailscale \(net.tailscale?.description ?? "-")")
         sleep(1)
     }
 }
