@@ -6,7 +6,9 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "WallmonCore"),
-        .executableTarget(name: "wallmon", dependencies: ["WallmonCore"]),
+        .target(name: "WallmonUI", dependencies: ["WallmonCore"]),
+        .executableTarget(name: "wallmon", dependencies: ["WallmonCore", "WallmonUI"]),
         .testTarget(name: "WallmonCoreTests", dependencies: ["WallmonCore"]),
+        .testTarget(name: "WallmonUITests", dependencies: ["WallmonUI"]),
     ]
 )

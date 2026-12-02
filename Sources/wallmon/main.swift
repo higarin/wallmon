@@ -1,8 +1,10 @@
+import AppKit
 import Foundation
 import WallmonCore
+import WallmonUI
 
 func printUsage() {
-    FileHandle.standardError.write(Data("usage: wallmon --print-stats\n".utf8))
+    FileHandle.standardError.write(Data("usage: wallmon [--print-stats]\n".utf8))
 }
 
 func percentText(_ v: Double?) -> String {
@@ -29,8 +31,21 @@ func printStats() -> Never {
     withExtendedLifetime(sampler) { dispatchMain() }
 }
 
+/// Runs the resident dashboard: desktop-level windows, no Dock icon, no menu bar.
+@MainActor
+func runApp() -> Never {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let controller = AppController(config: Config.load())
+    app.delegate = controller
+    withExtendedLifetime(controller) { app.run() }
+    exit(0)
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 switch args.first {
+case nil:
+    MainActor.assumeIsolated { runApp() }
 case "--print-stats":
     printStats()
 default:
