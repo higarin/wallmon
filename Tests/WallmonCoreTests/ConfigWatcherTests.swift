@@ -117,4 +117,33 @@ final class ConfigWatcherTests: XCTestCase {
         XCTAssertEqual(rename(tmp, path), 0)
         XCTAssertEqual(waitForReports(2).last?.showLANIP, true)
     }
+
+    func testRetargetedDirectorySymlinkIsFollowedByTheFallbackCheck() {
+        // The config directory is a symlink, as dotfile managers set it up.
+        let parent = (dir as NSString).deletingLastPathComponent
+        let realA = parent + "/real-a", realB = parent + "/real-b"
+        for d in [realA, realB] { try! FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true) }
+        write("label = a\n", to: realA + "/config")
+        write("label = b\n", to: realB + "/config")
+        try! FileManager.default.createSymbolicLink(atPath: dir, withDestinationPath: realA)
+        startWatcher()
+        let before = queue.sync { watcher.watchedDirectoryInode }
+        XCTAssertNotNil(before)
+
+        // Retargeting the link sends no event to the old directory; the periodic check notices.
+        let tmpLink = parent + "/link.tmp"
+        try! FileManager.default.createSymbolicLink(atPath: tmpLink, withDestinationPath: realB)
+        XCTAssertEqual(rename(tmpLink, dir), 0)
+        queue.sync { watcher.check() }
+        XCTAssertEqual(queue.sync { received.last?.label }, "b")
+        let after = queue.sync { watcher.watchedDirectoryInode }
+        XCTAssertNotNil(after)
+        XCTAssertNotEqual(after, before)
+
+        // Editor-style saves in the new directory are seen without another check.
+        let tmp = realB + "/tmp"
+        write("label = newer\n", to: tmp)
+        XCTAssertEqual(rename(tmp, realB + "/config"), 0)
+        XCTAssertEqual(waitForReports(2).last?.label, "newer")
+    }
 }

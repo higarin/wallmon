@@ -42,6 +42,7 @@ public final class ConfigWatcher: @unchecked Sendable {
     private var stamp: FileStamp?
     private var config: Config
     private var directorySource: DispatchSourceFileSystemObject?
+    private var watchedDirectory: FileStamp?
     private var fileSource: DispatchSourceFileSystemObject?
     private var watchedFile: FileStamp?
     private var pending: DispatchWorkItem?
@@ -69,6 +70,7 @@ public final class ConfigWatcher: @unchecked Sendable {
         dispatchPrecondition(condition: .onQueue(queue))
         directorySource?.cancel()
         directorySource = nil
+        watchedDirectory = nil
         fileSource?.cancel()
         fileSource = nil
         pending?.cancel()
@@ -90,6 +92,7 @@ public final class ConfigWatcher: @unchecked Sendable {
     }
 
     var isWatchingDirectory: Bool { directorySource != nil }
+    var watchedDirectoryInode: UInt64? { directorySource == nil ? nil : watchedDirectory?.inode }
 
     // MARK: - Private (on `queue`)
 
@@ -101,15 +104,23 @@ public final class ConfigWatcher: @unchecked Sendable {
     }
 
     private func openWatches() {
-        if directorySource == nil {
-            directorySource = makeSource(directory, mask: [.write, .delete, .rename]) { [weak self] events in
-                guard let self else { return }
-                // A deleted or moved directory can't report further changes; check() reopens it later.
-                if !events.isDisjoint(with: [.delete, .rename]) {
-                    directorySource?.cancel()
-                    directorySource = nil
+        // The directory watch also follows one inode; reopen it when the path names another directory.
+        let currentDirectory = FileStamp(path: directory)
+        if directorySource == nil || currentDirectory?.inode != watchedDirectory?.inode
+            || currentDirectory?.device != watchedDirectory?.device {
+            directorySource?.cancel()
+            directorySource = nil
+            watchedDirectory = currentDirectory
+            if currentDirectory != nil {
+                directorySource = makeSource(directory, mask: [.write, .delete, .rename]) { [weak self] events in
+                    guard let self else { return }
+                    // A deleted or moved directory can't report further changes; check() reopens it later.
+                    if !events.isDisjoint(with: [.delete, .rename]) {
+                        directorySource?.cancel()
+                        directorySource = nil
+                    }
+                    scheduleCheck()
                 }
-                scheduleCheck()
             }
         }
         // The file watch follows one inode; reopen it whenever the path points somewhere else.
