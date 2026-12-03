@@ -17,6 +17,7 @@ public struct DashboardText: Equatable, Sendable {
     /// Used fraction of the root volume, 0-1; `nil` when unknown.
     public var diskFraction: Double?
     public var loadLine: String
+    /// The sample time as HH:MM:SS; the dashboard marks it as the last update with an icon.
     public var timestamp: String
 
     public init(snapshot s: Snapshot, config: Config, calendar: Calendar = .current) {
@@ -35,7 +36,7 @@ public struct DashboardText: Equatable, Sendable {
         loadLine = s.load.map { String(format: "Load Average   %.2f   %.2f   %.2f", $0.one, $0.five, $0.fifteen) }
             ?? "Load Average   -"
         let t = calendar.dateComponents([.hour, .minute, .second], from: s.timestamp)
-        timestamp = String(format: "Last updated %02d:%02d:%02d", t.hour ?? 0, t.minute ?? 0, t.second ?? 0)
+        timestamp = String(format: "%02d:%02d:%02d", t.hour ?? 0, t.minute ?? 0, t.second ?? 0)
     }
 
     /// A failed measurement is shown as "-".

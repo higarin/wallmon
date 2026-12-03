@@ -13,7 +13,7 @@ and how it is doing:
 - Tailscale and LAN IP addresses
 - CPU and MEMORY history charts (last 60 samples on a fixed 0-100% scale)
 - Disk usage bar with free space
-- Load average and a "Last updated HH:MM:SS" timestamp
+- Load average and the last update time (HH:MM:SS) marked with a clock-and-refresh-arrow icon
 
 ## Config
 

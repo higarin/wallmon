@@ -71,10 +71,34 @@ public struct DashboardLayout {
     public let diskLabel, diskValue: TextSlot
     public let diskTrack: CGRect
     public let load: TextSlot
+    /// The "last updated" icon that leads the timestamp row.
+    public let timestampIcon: CGRect
     public let timestamp: TextSlot
 
-    /// Height of the CPU and memory charts, in layout units.
-    static let chartHeight: CGFloat = 25
+    /// Height of the CPU and memory charts, and of every stat row, in layout units.
+    static let chartHeight: CGFloat = 60
+    /// Height of the disk bar, centered in its row, in layout units.
+    static let diskBarHeight: CGFloat = 26
+    /// The widest value a stat row is sized for: a full disk percentage with a four-digit free size.
+    static let widestStatValue = "100%  ·  Free 9999 GB"
+    static let statLabels = [DashboardText.cpuLabel, DashboardText.memoryLabel, DashboardText.diskLabel]
+    /// Side of the square "last updated" icon, in layout units: about the timestamp's line height.
+    static let timestampIconSize: CGFloat = 18
+    /// Space between the "last updated" icon and the time, in layout units.
+    static let timestampIconGap: CGFloat = 6
+    /// The text the timestamp row's height is measured from.
+    static let timestampSample = "00:00:00"
+
+    /// Panel-local x positions shared by every stat row: where the value starts and where the
+    /// chart or bar starts. Both are measured from the label and value fonts so the widest
+    /// label and value fit without touching the next column.
+    static func statColumns(_ f: DashboardFonts, u: CGFloat) -> (valueX: CGFloat, chartX: CGFloat) {
+        let labelW = statLabels.map { ceil(NSAttributedString(string: $0, attributes: [.font: f.rowLabel]).size().width) }
+            .max() ?? 0
+        let valueW = ceil(NSAttributedString(string: widestStatValue, attributes: [.font: f.rowValue]).size().width)
+        let valueX = labelW + 18 * u
+        return (valueX, valueX + valueW + 20 * u)
+    }
 
     /// The layout unit for a display: the tighter of its width and height relative to 1728 x 1117 pt,
     /// never above 1 so the panel stays the same size on larger displays.
@@ -127,38 +151,52 @@ public struct DashboardLayout {
         let lan = addressLine(text.lanLine)
 
         y += 10 * u
-        // Value text sits 6u above the label; its height sets where the chart or bar starts.
-        let headerH = Self.lineHeight("0%", f.rowValue)
-        func header() -> (TextSlot, TextSlot, CGFloat) {
-            let label = TextSlot(anchorX: 0, top: y, maxWidth: panelW, alignment: .left)
-            let value = TextSlot(anchorX: panelW, top: y - 6 * u, maxWidth: panelW, alignment: .right,
+        // Each stat is one row: label column, value column, then the chart or bar to the panel's
+        // right edge. The columns have the same width in every row so labels, values and charts align.
+        let columns = Self.statColumns(f, u: u)
+        let rowH = Self.chartHeight * u
+        // Label and value share a baseline that centers the value's cap height on the row.
+        let baselineFromRowTop = rowH / 2 + f.rowValue.capHeight / 2
+        func statRow() -> (label: TextSlot, value: TextSlot, top: CGFloat) {
+            let baseline = y + baselineFromRowTop
+            let label = TextSlot(anchorX: 0, top: baseline - f.rowLabel.ascender,
+                                 maxWidth: columns.valueX, alignment: .left)
+            let value = TextSlot(anchorX: columns.valueX, top: baseline - f.rowValue.ascender,
+                                 maxWidth: columns.chartX - columns.valueX, alignment: .left,
                                  baselineShift: BaselineShift.rowValue * u)
-            return (label, value, y + headerH + 4 * u)
+            let top = y
+            y += rowH + 10 * u
+            return (label, value, top)
         }
+        let chartW = panelW - columns.chartX
 
-        let chartH = Self.chartHeight * u
-        let (cpuLabel, cpuValue, cpuTop) = header()
-        let cpuChart = CGRect(x: 0, y: cpuTop, width: panelW, height: chartH)
-        y = cpuTop + chartH + 10 * u
-
-        let (memoryLabel, memoryValue, memoryTop) = header()
-        let memoryChart = CGRect(x: 0, y: memoryTop, width: panelW, height: chartH)
-        y = memoryTop + chartH + 10 * u
-
-        let barH = 14 * u
-        let (diskLabel, diskValue, diskTop) = header()
-        let diskTrack = CGRect(x: 0, y: diskTop, width: panelW, height: barH)
-        y = diskTop + barH + 10 * u
+        let cpu = statRow()
+        let cpuChart = CGRect(x: columns.chartX, y: cpu.top, width: chartW, height: rowH)
+        let memory = statRow()
+        let memoryChart = CGRect(x: columns.chartX, y: memory.top, width: chartW, height: rowH)
+        let disk = statRow()
+        let barH = Self.diskBarHeight * u
+        let diskTrack = CGRect(x: columns.chartX, y: disk.top + (rowH - barH) / 2, width: chartW, height: barH)
+        let (cpuLabel, cpuValue) = (cpu.label, cpu.value)
+        let (memoryLabel, memoryValue) = (memory.label, memory.value)
+        let (diskLabel, diskValue) = (disk.label, disk.value)
 
         let load = TextSlot(anchorX: 0, top: y + 2 * u, maxWidth: panelW, alignment: .left,
                             baselineShift: BaselineShift.small * u)
         y = load.top + Self.lineHeight("Load Average   0.00   0.00   0.00", f.load) + 4 * u
 
-        // Right-aligned to the panel's right edge, below the load line.
-        let tsH = Self.lineHeight("Last updated 00:00:00", f.timestamp)
-        let timestamp = TextSlot(anchorX: panelW, top: y, maxWidth: panelW, alignment: .right,
+        // The last row is the "last updated" icon at the panel's left edge, then the time.
+        // The icon is vertically centered on the time's cap height; whichever of the two
+        // reaches higher sits at the row's top.
+        let iconS = Self.timestampIconSize * u
+        let tsH = Self.lineHeight(Self.timestampSample, f.timestamp)
+        let capCenter = f.timestamp.ascender - f.timestamp.capHeight / 2
+        let tsTop = y + max(0, iconS / 2 - capCenter)
+        let timestampIcon = CGRect(x: 0, y: tsTop + capCenter - iconS / 2, width: iconS, height: iconS)
+        let tsX = iconS + Self.timestampIconGap * u
+        let timestamp = TextSlot(anchorX: tsX, top: tsTop, maxWidth: panelW - tsX, alignment: .left,
                                  baselineShift: BaselineShift.small * u)
-        let contentH = y + tsH
+        let contentH = max(tsTop + tsH, timestampIcon.maxY)
 
         let originX: CGFloat, originY: CGFloat
         switch position {
@@ -192,6 +230,7 @@ public struct DashboardLayout {
         self.diskValue = move(diskValue)
         self.diskTrack = move(diskTrack)
         self.load = move(load)
+        self.timestampIcon = move(timestampIcon)
         self.timestamp = move(timestamp)
     }
 

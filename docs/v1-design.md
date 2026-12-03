@@ -17,7 +17,7 @@ v0 は launchd から 10 秒ごとに起動される CLI で、毎回サブプ�
 
 常駐する macOS アプリが、デスクトップレベルのボーダーレスウィンドウに同じ内容を直接描く。システム壁紙は常駐プロセスからは一切触らない。
 
-表示内容は v0 と同一: 大きなタイトル (ホスト名)、Tailscale IP、LAN IP、CPU 履歴チャート、MEMORY 履歴チャート、DISK バー + 空き容量、Load Average、Last updated 時計。背景色がマシン識別の主シグナルである点も変わらない。
+表示内容は v0 と同一: 大きなタイトル (ホスト名)、Tailscale IP、LAN IP、CPU 履歴チャート、MEMORY 履歴チャート、DISK バー + 空き容量、Load Average、最終更新時刻 (更新アイコン + 時計)。背景色がマシン識別の主シグナルである点も変わらない。
 
 ### 主要な決定事項
 
@@ -145,19 +145,26 @@ root (CALayer, backgroundColor = background)
 ├─ memLabel / memValue      CATextLayer 25u / 32u
 ├─ memChart         ChartLayer
 ├─ diskLabel / diskValue    CATextLayer 25u / 32u
-├─ diskTrack        CALayer       cornerRadius = 高さ/2, foreground α0.20
+├─ diskTrack        CALayer       高さ 26u (行の上下中央), cornerRadius = 高さ/2, foreground α0.20
 │   └─ diskFill     CALayer       accent, 幅 = 使用率
 ├─ loadLine         CATextLayer   Helvetica 20u
-└─ timestamp        CATextLayer   Helvetica 18u, 右下
+├─ timestampIcon    LastUpdatedIconLayer  18u 四方, 左下, timestamp と同色
+│   ├─ outline      CAShapeLayer  時計の文字盤 + 針 2 本 + 約 280° の更新円弧 (stroke 1.3u, round cap)
+│   └─ arrowhead    CAShapeLayer  円弧の終端の矢じり (fill)
+└─ timestamp        CATextLayer   Helvetica 18u, "HH:MM:SS", アイコンの右 6u
 ```
 
 不透明度は v0 の値をそのまま使う。フォント・サイズ・余白は、IP 2 行を含むパネル全体の高さが基準サイズ (u = 1) で 450 pt 以内に収まる値にしている。レイアウトは「上から順に高さを積む」v0 の計算を 1 つの関数に移し、ウィンドウ寸法の変更・設定変更・IP 行の出現/消滅のときだけ呼ぶ。テキスト寸法の計測は v0 と同じ `NSAttributedString.size()` で行い、レイヤーのフレームはその寸法に合わせる (バッキングストアを文字の大きさに留める)。
 
+CPU / MEMORY / DISK は 1 項目 1 行 (高さ 60u、行間 10u) で、左から「ラベル列 → 値列 → チャート (DISK はバー)」と並ぶ。ラベル列の幅は 3 つのラベルの最大幅 + 18u、値列の幅は想定最長の値 `100%  ·  Free 9999 GB` の幅 + 20u で、3 行とも同じ幅を使う。これによりラベル・値・チャートの左端が 3 行で揃い、チャートは残りのパネル幅を右端まで使う。ラベルと値はベースラインを共有し、値フォントのキャップハイトが行の上下中央に来る位置に置く。
+
+最下行はサンプル時刻の行で、パネル左端に「最終更新」を表すアイコン、その右に `HH:MM:SS` を左寄せで置く。時刻だけでは現在時刻と区別できないため、文字ラベルの代わりに時計を時計回りの矢印付き円弧で囲んだアイコン (SF Symbols の clock.arrow.circlepath に倣った形) で更新時刻であることを示す。アイコンは SF Symbols や画像を使わず `CAShapeLayer` のパスで描くので、ライブのウィンドウ・オフスクリーン描画・フォールバック壁紙で同じ見た目になる。アイコンは時刻のキャップハイトの中央に上下中央を合わせ、行の高さはアイコンと時刻の行高の大きい方になる。
+
 ### 2.3 履歴チャートの描き方
 
-`ChartLayer` は 780u × 25u のコンテナで、中身は次の通り。
+`ChartLayer` は高さ 60u、幅は値列の右からパネル右端までのコンテナで、中身は次の通り。
 
-- コンテナ: `cornerRadius = 10u`, `masksToBounds = true`, 背景 foreground α0.08
+- コンテナ: `cornerRadius = 5u`, `masksToBounds = true`, 背景 foreground α0.08
 - 50% グリッド線: 高さ 1 px の `CALayer` (foreground α0.18)
 - 面: `CAShapeLayer` (fill = accent α0.25)
 - 線: `CAShapeLayer` (stroke = accent, `lineWidth = 2.5u`, join/cap = round, fill なし)
@@ -279,7 +286,7 @@ main キュー
 
 - サンプリング: 常に `interval` 秒ごと。ウィンドウが見えていなくても、ディスプレイがなくても止めない (履歴の連続性のため。1 回のコストは Mach 呼び出し 2 回 + `getloadavg` で数十マイクロ秒)
 - 描画: 新しい `Snapshot` が届き、かつ可視のウィンドウが 1 枚以上あるときだけ。描画専用のタイマー・`CADisplayLink` は持たない。最大でも `interval` に 1 回
-- 「Last updated」時計はサンプル時刻を表示するので、既定では 2 秒刻みで進む
+- 最終更新時刻はサンプル時刻を表示するので、既定では 2 秒刻みで進む
 
 ### 4.2 予算目標
 

@@ -24,6 +24,7 @@ public final class DashboardLayers {
     let diskTrack = CALayer()
     let diskFill = CALayer()
     let load = CATextLayer()
+    let timestampIcon = LastUpdatedIconLayer()
     let timestamp = CATextLayer()
 
     public private(set) var size: CGSize
@@ -51,7 +52,7 @@ public final class DashboardLayers {
             t.isWrapped = false
             root.addSublayer(t)
         }
-        for l in [rule, cpuChart, memoryChart, diskTrack] as [CALayer] { root.addSublayer(l) }
+        for l in [rule, cpuChart, memoryChart, diskTrack, timestampIcon] as [CALayer] { root.addSublayer(l) }
         diskTrack.addSublayer(diskFill)
         cpuLabel.string = DashboardText.cpuLabel
         memoryLabel.string = DashboardText.memoryLabel
@@ -71,13 +72,13 @@ public final class DashboardLayers {
     /// Everything except the background, title and accent rule.
     var statsLayers: [CALayer] {
         [tailscale, lan, cpuLabel, cpuValue, cpuChart, memoryLabel, memoryValue, memoryChart,
-         diskLabel, diskValue, diskTrack, load, timestamp]
+         diskLabel, diskValue, diskTrack, load, timestampIcon, timestamp]
     }
 
     private var allLayers: [CALayer] {
         textLayers + [root, rule, cpuChart, cpuChart.grid, cpuChart.area, cpuChart.line, cpuChart.dot,
                       memoryChart, memoryChart.grid, memoryChart.area, memoryChart.line, memoryChart.dot,
-                      diskTrack, diskFill]
+                      diskTrack, diskFill, timestampIcon, timestampIcon.outline, timestampIcon.arrowhead]
     }
 
     /// Resizes the tree for a display of `size` points at `scale` pixels per point.
@@ -155,6 +156,7 @@ public final class DashboardLayers {
         setText(diskLabel, DashboardText.diskLabel, f.rowLabel, l.diskLabel, l, force: true)
         setText(diskValue, text.diskValue, f.rowValue, l.diskValue, l, force: true)
         setText(load, text.loadLine, f.load, l.load, l, force: true)
+        timestampIcon.setGeometry(frame: l.snap(l.timestampIcon))
         setText(timestamp, text.timestamp, f.timestamp, l.timestamp, l, force: true)
         cpuChart.setGeometry(frame: l.snap(l.cpuChart), u: l.u, scale: scale)
         memoryChart.setGeometry(frame: l.snap(l.memoryChart), u: l.u, scale: scale)
@@ -216,7 +218,10 @@ public final class DashboardLayers {
         for t in [tailscale, lan] { t.foregroundColor = fg.copy(alpha: 0.92) }
         for t in [cpuLabel, cpuValue, memoryLabel, memoryValue, diskLabel, diskValue] { t.foregroundColor = fg }
         load.foregroundColor = fg.copy(alpha: 0.85)
-        timestamp.foregroundColor = fg.copy(alpha: 0.8)
+        // The icon is drawn in the same color as the time it labels.
+        let timestampColor = fg.copy(alpha: 0.8) ?? fg
+        timestamp.foregroundColor = timestampColor
+        timestampIcon.setColor(timestampColor)
         cpuChart.setColors(foreground: fg, accent: accent)
         memoryChart.setColors(foreground: fg, accent: accent)
         diskTrack.backgroundColor = fg.copy(alpha: 0.20)

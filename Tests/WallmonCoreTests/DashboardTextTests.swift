@@ -26,7 +26,7 @@ final class DashboardTextTests: XCTestCase {
         XCTAssertEqual(t.diskValue, "48%  ·  Free 512 GB")
         XCTAssertEqual(t.diskFraction!, 0.475, accuracy: 1e-9)
         XCTAssertEqual(t.loadLine, "Load Average   1.23   2.00   0.01")
-        XCTAssertEqual(t.timestamp, "Last updated 13:04:05")
+        XCTAssertEqual(t.timestamp, "13:04:05")
     }
 
     func testMissingValuesShowDash() {

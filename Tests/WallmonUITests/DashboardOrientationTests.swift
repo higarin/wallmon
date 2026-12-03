@@ -58,18 +58,23 @@ final class DashboardOrientationTests: XCTestCase {
         XCTAssertLessThan(d.title.frame.minX, size.width * 0.1, "title must hug the left edge")
         XCTAssertGreaterThan(d.load.frame.minY, d.diskTrack.frame.maxY, "load average must sit below the disk bar")
         XCTAssertGreaterThan(d.timestamp.frame.minY, d.load.frame.maxY, "timestamp must sit below the load average")
-        XCTAssertEqual(d.timestamp.frame.maxX, 90 + 780, accuracy: 1, "timestamp must end at the panel's right edge")
+        XCTAssertGreaterThan(d.timestampIcon.frame.minY, d.load.frame.maxY, "update icon must sit below the load average")
+        XCTAssertEqual(d.timestampIcon.frame.minX, 90, accuracy: 1, "update icon must start at the panel's left edge")
+        XCTAssertGreaterThan(d.timestamp.frame.minX, d.timestampIcon.frame.maxX, "timestamp must follow the update icon")
     }
 
     func testTimestampSitsAtTheBottomOfABottomAnchoredPanel() {
         let H = size.height, W = size.width
         for position in [PanelPosition.bottomLeft, .bottomRight] {
             let d = liveView(position: position).dashboard
-            XCTAssertEqual(d.timestamp.frame.maxY, H - 64, accuracy: 1, "timestamp closes the panel at \(position)")
+            XCTAssertEqual(max(d.timestamp.frame.maxY, d.timestampIcon.frame.maxY), H - 64, accuracy: 1,
+                           "timestamp row closes the panel at \(position)")
             XCTAssertGreaterThan(d.load.frame.minY, H * 0.75, "load average must be in the bottom region at \(position)")
             XCTAssertLessThan(d.title.frame.minY, d.rule.frame.minY, "title must sit above the rule at \(position)")
             let panelMaxX = position == .bottomLeft ? 90 + 780 : W - 90
-            XCTAssertEqual(d.timestamp.frame.maxX, panelMaxX, accuracy: 1, "timestamp must end at the panel's right edge")
+            XCTAssertEqual(d.timestampIcon.frame.minX, panelMaxX - 780, accuracy: 1,
+                           "update icon must start at the panel's left edge at \(position)")
+            XCTAssertGreaterThan(d.timestamp.frame.minX, d.timestampIcon.frame.maxX, "timestamp must follow the update icon")
             XCTAssertEqual(d.cpuChart.frame.maxX, panelMaxX, accuracy: 1)
         }
     }
@@ -80,14 +85,23 @@ final class DashboardOrientationTests: XCTestCase {
             let order: [(String, CALayer)] = [
                 ("title", d.title), ("rule", d.rule),
                 ("tailscale", d.tailscale), ("lan", d.lan),
-                ("cpuLabel", d.cpuLabel), ("cpuChart", d.cpuChart),
-                ("memoryLabel", d.memoryLabel), ("memoryChart", d.memoryChart),
-                ("diskLabel", d.diskLabel), ("diskTrack", d.diskTrack),
+                ("cpuChart", d.cpuChart), ("memoryChart", d.memoryChart), ("diskTrack", d.diskTrack),
                 ("load", d.load), ("timestamp", d.timestamp),
             ]
             for (a, b) in zip(order, order.dropFirst()) {
                 XCTAssertLessThanOrEqual(a.1.frame.minY, b.1.frame.minY,
                                          "\(a.0) must not start below \(b.0) at \(position)")
+            }
+            // Each label and value sits on the same row as its chart or bar, to its left.
+            for (name, texts, graphic) in [("CPU", [d.cpuLabel, d.cpuValue], d.cpuChart),
+                                           ("MEMORY", [d.memoryLabel, d.memoryValue], d.memoryChart),
+                                           ("DISK", [d.diskLabel, d.diskValue], d.diskTrack)] as [(String, [CALayer], CALayer)] {
+                for t in texts {
+                    // The glyphs are cap-height centered, so the frame (which includes descenders) sits a little low.
+                    XCTAssertLessThanOrEqual(abs(t.frame.midY - graphic.frame.midY), 10,
+                                             "\(name) text must be centered on its row at \(position)")
+                    XCTAssertLessThanOrEqual(t.frame.maxX, graphic.frame.minX, "\(name) text left of its chart at \(position)")
+                }
             }
         }
     }
