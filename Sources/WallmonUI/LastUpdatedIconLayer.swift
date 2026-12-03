@@ -5,8 +5,8 @@ import QuartzCore
 /// clockwise circular arrow, so the time next to it reads as the time of the last refresh.
 ///
 /// Lives under a geometry-flipped root, so its own coordinates have the origin at the top left.
-/// Built from shape layers only, so the live window, the offscreen renderer and the fallback
-/// wallpaper draw it identically.
+/// Built from shape layers only, so the live window and the offscreen renderer draw it
+/// identically. It is one of the stats, so the fallback wallpaper does not show it.
 public final class LastUpdatedIconLayer: CALayer {
     /// The clock face, both hands and the refresh arc, in one stroke so overlaps are painted once.
     let outline = CAShapeLayer()

@@ -342,6 +342,9 @@ final class DashboardLayoutTests: XCTestCase {
                 XCTAssertLessThanOrEqual(ceil(measured), l.diskValue.maxWidth, "\(s) must not be truncated at \(size)")
                 let frame = l.textFrame(s, font: l.fonts.rowValue, slot: l.diskValue)
                 XCTAssertLessThanOrEqual(frame.maxX, l.diskTrack.minX, "\(s) must not overlap the bar at \(size)")
+                // The slot itself reaches the bar, so the gap is checked on the measured width.
+                XCTAssertLessThanOrEqual(l.diskValue.anchorX + ceil(measured) + 20 * l.u, l.diskTrack.minX + 0.001,
+                                         "\(s) must keep a 20u gap to the bar at \(size)")
             }
             for name in DashboardLayout.statLabels {
                 let frame = l.textFrame(name, font: l.fonts.rowLabel, slot: l.cpuLabel)
@@ -438,6 +441,10 @@ final class DashboardLayersTests: XCTestCase {
             let box = path.boundingBoxOfPath.insetBy(dx: -shape.lineWidth / 2, dy: -shape.lineWidth / 2)
             XCTAssertTrue(icon.bounds.insetBy(dx: -0.5, dy: -0.5).contains(box), "\(box)")
         }
+        // The arrowhead sits on the 9 o'clock side of the arc and points up, so the arrow reads as clockwise.
+        let head = try XCTUnwrap(icon.arrowhead.path).boundingBoxOfPath
+        XCTAssertLessThan(head.maxX, icon.bounds.midX)
+        XCTAssertLessThan(head.midY, icon.bounds.midY)
         XCTAssertEqual(icon.outline.contentsScale, 2)
     }
 
