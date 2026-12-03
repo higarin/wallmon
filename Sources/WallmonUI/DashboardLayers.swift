@@ -145,7 +145,7 @@ public final class DashboardLayers {
         let f = l.fonts
         setText(title, text.title, f.title, l.title, l, force: true)
         rule.frame = l.snap(l.rule)
-        rule.cornerRadius = 3 * l.u
+        rule.cornerRadius = rule.frame.height / 2
         setOptionalText(tailscale, text.tailscaleLine, f.address, l.tailscale, l)
         setOptionalText(lan, text.lanLine, f.address, l.lan, l)
         setText(cpuLabel, DashboardText.cpuLabel, f.rowLabel, l.cpuLabel, l, force: true)

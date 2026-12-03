@@ -28,6 +28,13 @@ final class DashboardLayoutTests: XCTestCase {
         XCTAssertNotNil(l.tailscale)
         XCTAssertNotNil(l.lan)
         XCTAssertLessThanOrEqual(l.panelFrame.height, 450)
+        // Larger displays keep the reference panel size instead of scaling it up.
+        for size in [CGSize(width: 2560, height: 1440), CGSize(width: 5120, height: 2880)] {
+            let large = DashboardLayout(size: size, scale: 2, text: text(), position: .bottomLeft)
+            XCTAssertEqual(large.panelFrame.size, l.panelFrame.size, "\(size)")
+            XCTAssertEqual(large.panelFrame.minX, 90, "\(size)")
+            XCTAssertEqual(large.panelFrame.maxY, size.height - 64, accuracy: 0.001, "\(size)")
+        }
     }
 
     func testPanelHugsEachCornerWithTheRealContentHeight() {
@@ -288,5 +295,24 @@ final class DashboardLayersTests: XCTestCase {
         XCTAssertEqual(layers.title.contentsScale, 1)
         XCTAssertEqual(layers.cpuChart.line.contentsScale, 1)
         XCTAssertEqual(layers.cpuChart.grid.frame.height, 1)
+    }
+
+    func testChartGridLineMarksHalfOfTheLaidOutChartHeight() {
+        let layers = DashboardLayers(size: CGSize(width: 1728, height: 1117), scale: 2, config: Config())
+        layers.apply(snapshot: .sample())
+        for chart in [layers.cpuChart, layers.memoryChart] {
+            XCTAssertEqual(chart.frame.height, DashboardLayout.chartHeight, accuracy: 0.5)
+            XCTAssertFalse(chart.grid.isHidden)
+            // One device pixel whose bottom edge is the 50% line.
+            XCTAssertEqual(chart.grid.frame.height, 0.5, accuracy: 0.001)
+            XCTAssertEqual(chart.grid.frame.maxY, chart.bounds.height / 2, accuracy: 0.25)
+        }
+    }
+
+    func testRuleIsAPillOfItsOwnHeight() {
+        let layers = DashboardLayers(size: CGSize(width: 1728, height: 1117), scale: 2, config: Config())
+        layers.apply(snapshot: .sample())
+        XCTAssertEqual(layers.rule.frame.height, 4, accuracy: 0.5)
+        XCTAssertEqual(layers.rule.cornerRadius, layers.rule.frame.height / 2)
     }
 }

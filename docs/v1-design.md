@@ -89,7 +89,7 @@ v0 は launchd から 10 秒ごとに起動される CLI で、毎回サブプ�
 
 - `NSScreen.screens` の各要素に 1 ウィンドウ。`CGDirectDisplayID` (`deviceDescription["NSScreenNumber"]`) をキーに辞書で管理する
 - 全ディスプレイに同じ内容を出す。v0 は主ディスプレイの寸法で描いた 1 枚を全ディスプレイに貼っていたが、v1 はディスプレイごとに自分の寸法でレイアウトする
-- レイアウト単位は v0 と同じ `u = min(W / 1728, H / 1117)` を使い、解像度・アスペクト比が違っても同じ見た目の比率になる
+- レイアウト単位は `u = min(W / 1728, H / 1117, 1)` を使う。基準サイズ (1728 × 1117 pt) より小さいディスプレイでは同じ見た目の比率で縮み、大きいディスプレイではパネルは基準サイズと同じ大きさのままになる
 - ミラーリング中は `NSScreen.screens` に代表の 1 枚しか出ないので、特別扱いは不要
 
 ### 1.5 リモートデスクトップの仮想ディスプレイと実行時の構成変更
@@ -136,26 +136,26 @@ v0 は launchd から 10 秒ごとに起動される CLI で、毎回サブプ�
 
 ```
 root (CALayer, backgroundColor = background)
-├─ title            CATextLayer   Helvetica-Bold 120u
-├─ rule             CALayer       220u × 6u, cornerRadius 3u, accent
-├─ tailscaleLine    CATextLayer   Helvetica-Bold 46u  (非表示可)
-├─ lanLine          CATextLayer   Helvetica-Bold 46u  (非表示可)
-├─ cpuLabel / cpuValue      CATextLayer 40u / 52u
+├─ title            CATextLayer   Helvetica-Bold 52u
+├─ rule             CALayer       220u × 4u, cornerRadius = 高さ/2, accent
+├─ tailscaleLine    CATextLayer   Helvetica-Bold 28u  (非表示可)
+├─ lanLine          CATextLayer   Helvetica-Bold 28u  (非表示可)
+├─ cpuLabel / cpuValue      CATextLayer 25u / 32u
 ├─ cpuChart         ChartLayer
-├─ memLabel / memValue      CATextLayer 40u / 52u
+├─ memLabel / memValue      CATextLayer 25u / 32u
 ├─ memChart         ChartLayer
-├─ diskLabel / diskValue    CATextLayer 40u / 52u
+├─ diskLabel / diskValue    CATextLayer 25u / 32u
 ├─ diskTrack        CALayer       cornerRadius = 高さ/2, foreground α0.20
 │   └─ diskFill     CALayer       accent, 幅 = 使用率
-├─ loadLine         CATextLayer   Helvetica 32u
-└─ timestamp        CATextLayer   Helvetica 30u, 右下
+├─ loadLine         CATextLayer   Helvetica 20u
+└─ timestamp        CATextLayer   Helvetica 18u, 右下
 ```
 
-フォント・サイズ・余白・不透明度は v0 の値をそのまま使う。レイアウトは「上から順に高さを積む」v0 の計算を 1 つの関数に移し、ウィンドウ寸法の変更・設定変更・IP 行の出現/消滅のときだけ呼ぶ。テキスト寸法の計測は v0 と同じ `NSAttributedString.size()` で行い、レイヤーのフレームはその寸法に合わせる (バッキングストアを文字の大きさに留める)。
+不透明度は v0 の値をそのまま使う。フォント・サイズ・余白は、IP 2 行を含むパネル全体の高さが基準サイズ (u = 1) で 450 pt 以内に収まる値にしている。レイアウトは「上から順に高さを積む」v0 の計算を 1 つの関数に移し、ウィンドウ寸法の変更・設定変更・IP 行の出現/消滅のときだけ呼ぶ。テキスト寸法の計測は v0 と同じ `NSAttributedString.size()` で行い、レイヤーのフレームはその寸法に合わせる (バッキングストアを文字の大きさに留める)。
 
 ### 2.3 履歴チャートの描き方
 
-`ChartLayer` は 780u × 74u (v0 と同寸) のコンテナで、中身は次の通り。
+`ChartLayer` は 780u × 25u のコンテナで、中身は次の通り。
 
 - コンテナ: `cornerRadius = 10u`, `masksToBounds = true`, 背景 foreground α0.08
 - 50% グリッド線: 高さ 1 px の `CALayer` (foreground α0.18)
@@ -173,7 +173,7 @@ root (CALayer, backgroundColor = background)
 - レイヤーのフレームはピクセル境界に丸める (`(値 × scale).rounded() / scale`)。小数座標によるにじみを防ぐ
 - 1 px のグリッド線は 1x / 2x それぞれで物理 1 px になるよう `1 / scale` の高さにする
 - `CATextLayer` は `truncationMode = .end` で v0 の末尾省略を再現する。数値テキストは Helvetica の等幅数字により桁が変わっても位置が揺れない
-- リモート接続時は 1x の仮想ディスプレイになることが多い。最小フォントが 30u あるので 1x でも可読性は問題にならない
+- リモート接続時は 1x の仮想ディスプレイになることが多い。最小フォントは 18u で、1x でも読める大きさを保つ
 
 `CATextLayer` と `NSAttributedString.draw` ではベースライン位置が数ピクセルずれることがある。実装時に v0 の PNG と並べて比較し、オフセットをレイアウト関数側で補正する (実装計画の手順 6)。
 

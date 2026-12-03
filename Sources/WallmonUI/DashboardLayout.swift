@@ -79,7 +79,7 @@ public struct DashboardLayout {
     /// The layout unit for a display: the tighter of its width and height relative to 1728 x 1117 pt,
     /// never above 1 so the panel stays the same size on larger displays.
     public static func unit(for size: CGSize) -> CGFloat {
-        // Height cap keeps 16:9 and ultrawide displays from overflowing.
+        // The height term keeps 16:9 and ultrawide displays from overflowing.
         min(size.width / 1728, size.height / 1117, 1)
     }
 
