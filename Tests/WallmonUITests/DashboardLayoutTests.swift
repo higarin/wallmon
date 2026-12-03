@@ -18,6 +18,42 @@ final class DashboardLayoutTests: XCTestCase {
         XCTAssertEqual(DashboardLayout.unit(for: CGSize(width: 864, height: 1117)), 0.5)
     }
 
+    func testUnitNeverExceedsOneOnLargerDisplays() {
+        XCTAssertEqual(DashboardLayout.unit(for: CGSize(width: 5120, height: 2880)), 1.0)
+        XCTAssertEqual(DashboardLayout.unit(for: CGSize(width: 1728, height: 1117)), 1.0)
+    }
+
+    func testPanelFitsTheHeightCapWithFullText() {
+        let l = DashboardLayout(size: CGSize(width: 1728, height: 1117), scale: 2, text: text(), position: .bottomLeft)
+        XCTAssertNotNil(l.tailscale)
+        XCTAssertNotNil(l.lan)
+        XCTAssertLessThanOrEqual(l.panelFrame.height, 450)
+    }
+
+    func testPanelHugsEachCornerWithTheRealContentHeight() {
+        let W: CGFloat = 1728, H: CGFloat = 1117
+        for position in [PanelPosition.topLeft, .topRight, .bottomLeft, .bottomRight] {
+            let l = DashboardLayout(size: CGSize(width: W, height: H), scale: 2, text: text(), position: position)
+            let p = l.panelFrame
+            switch position {
+            case .topLeft, .bottomLeft: XCTAssertEqual(p.minX, 90, "\(position)")
+            case .topRight, .bottomRight: XCTAssertEqual(p.maxX, W - 90, accuracy: 0.001, "\(position)")
+            }
+            switch position {
+            case .topLeft, .topRight:
+                XCTAssertEqual(p.minY, 64, "\(position)")
+                XCTAssertLessThanOrEqual(p.maxY, 64 + 450, "\(position)")
+            case .bottomLeft, .bottomRight:
+                XCTAssertEqual(p.maxY, H - 64, accuracy: 0.001, "\(position)")
+                XCTAssertGreaterThanOrEqual(p.minY, H - 64 - 450, "\(position)")
+            }
+            // The panel spans the content exactly: the title starts it and the timestamp closes it.
+            let tsH = DashboardLayout.lineHeight("Last updated 00:00:00", l.fonts.timestamp)
+            XCTAssertEqual(l.title.top, p.minY, accuracy: 0.001, "\(position)")
+            XCTAssertEqual(l.timestamp.top + tsH, p.maxY, accuracy: 0.001, "\(position)")
+        }
+    }
+
     func testReferenceGeometry() {
         let l = DashboardLayout(size: CGSize(width: 1728, height: 1117), scale: 2, text: text(), position: .topLeft)
         XCTAssertEqual(l.position, .topLeft)
@@ -25,19 +61,31 @@ final class DashboardLayoutTests: XCTestCase {
         XCTAssertEqual(l.title.anchorX, 90)
         XCTAssertEqual(l.title.maxWidth, 1728 - 2 * 90)
         XCTAssertEqual(l.tailscale?.maxWidth, 780)
-        XCTAssertEqual(l.rule, CGRect(x: 90, y: 64 + 144 + 18, width: 220, height: 6))
+        let titleH = DashboardLayout.lineHeight("wallmon-sample", l.fonts.title)
+        XCTAssertEqual(l.rule.minX, 90)
+        XCTAssertEqual(l.rule.minY, 64 + titleH + 8, accuracy: 0.001)
+        XCTAssertEqual(l.rule.width, 220)
+        XCTAssertEqual(l.rule.height, 4)
+        XCTAssertEqual(l.tailscale!.top, l.rule.minY + 18, accuracy: 0.001)
+        let addressH = DashboardLayout.lineHeight("LAN", l.fonts.address)
+        XCTAssertEqual(l.cpuLabel.top, l.lan!.top + addressH + 5 + 10, accuracy: 0.001)
+        let headerH = DashboardLayout.lineHeight("0%", l.fonts.rowValue)
+        XCTAssertEqual(l.cpuChart.minY, l.cpuLabel.top + headerH + 4, accuracy: 0.001)
         XCTAssertEqual(l.cpuChart.width, 780)
-        XCTAssertEqual(l.cpuChart.height, 74)
-        XCTAssertEqual(l.diskTrack.height, 30)
+        XCTAssertEqual(l.cpuChart.height, DashboardLayout.chartHeight)
+        XCTAssertEqual(l.memoryChart.height, DashboardLayout.chartHeight)
+        XCTAssertEqual(l.diskTrack.height, 14)
         XCTAssertEqual(l.cpuValue.anchorX, 90 + 780)
         XCTAssertEqual(l.cpuValue.top, l.cpuLabel.top - 6)
-        XCTAssertEqual(l.memoryChart.minY - l.cpuChart.maxY, l.cpuChart.minY - l.cpuLabel.top + 46)
+        XCTAssertEqual(l.memoryLabel.top, l.cpuChart.maxY + 10, accuracy: 0.001)
+        XCTAssertEqual(l.memoryChart.minY - l.cpuChart.maxY, l.cpuChart.minY - l.cpuLabel.top + 10, accuracy: 0.001)
+        XCTAssertEqual(l.load.top, l.diskTrack.maxY + 10 + 2, accuracy: 0.001)
         // The timestamp sits inside the panel, right-aligned below the load line.
         let loadH = DashboardLayout.lineHeight("Load Average   0.00   0.00   0.00", l.fonts.load)
         let tsH = DashboardLayout.lineHeight("Last updated 00:00:00", l.fonts.timestamp)
         XCTAssertEqual(l.timestamp.anchorX, 90 + 780)
         XCTAssertEqual(l.timestamp.alignment, .right)
-        XCTAssertEqual(l.timestamp.top, l.load.top + loadH + 14, accuracy: 0.001)
+        XCTAssertEqual(l.timestamp.top, l.load.top + loadH + 4, accuracy: 0.001)
         XCTAssertEqual(l.panelFrame, CGRect(x: 90, y: 64, width: 780, height: l.timestamp.top + tsH - 64))
     }
 
@@ -71,7 +119,7 @@ final class DashboardLayoutTests: XCTestCase {
 
     func testLongTitleIsNotTruncatedToThePanelWidth() {
         let W: CGFloat = 1728, H: CGFloat = 1117
-        let name = "Somebody's MacBook Pro"
+        let name = "Somebody's MacBook Pro in the Living Room"
         let width = ceil(NSAttributedString(string: name, attributes: [.font: DashboardFonts(u: 1).title]).size().width)
         XCTAssertGreaterThan(width, 780)
         XCTAssertLessThan(width, W - 2 * 90)
@@ -131,7 +179,7 @@ final class DashboardLayoutTests: XCTestCase {
         let none = DashboardLayout(size: size, scale: 2, text: text(tailscale: false, lan: false), position: .topLeft)
         XCTAssertNil(none.tailscale)
         XCTAssertNil(none.lan)
-        let lineStep = DashboardLayout.lineHeight("LAN", both.fonts.address) + 16
+        let lineStep = DashboardLayout.lineHeight("LAN", both.fonts.address) + 5
         XCTAssertEqual(both.cpuLabel.top - none.cpuLabel.top, 2 * lineStep, accuracy: 0.001)
         // The timestamp is part of the panel and moves up with the rows; the panel shrinks.
         XCTAssertEqual(both.timestamp.top - none.timestamp.top, 2 * lineStep, accuracy: 0.001)
@@ -223,8 +271,8 @@ final class DashboardLayersTests: XCTestCase {
         cfg.position = .bottomRight
         layers.apply(config: cfg)
         XCTAssertEqual(layers.cpuChart.frame.maxX, 1728 - 90, accuracy: 1)
-        // The sample title is wider than the panel, so it ends at the panel's right edge.
-        XCTAssertEqual(layers.title.frame.maxX, 1728 - 90, accuracy: 1)
+        // The sample title is narrower than the panel, so it starts at the panel's left edge.
+        XCTAssertEqual(layers.title.frame.minX, 1728 - 90 - 780, accuracy: 1)
         XCTAssertEqual(layers.title.string as? String, "wallmon-sample")
         XCTAssertEqual(layers.rule.frame.minX, layers.title.frame.minX, accuracy: 1)
         XCTAssertNotEqual(layers.title.frame.minY, topLeftTitle.minY)
