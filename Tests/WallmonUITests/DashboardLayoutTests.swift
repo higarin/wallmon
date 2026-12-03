@@ -4,8 +4,9 @@ import WallmonCore
 @testable import WallmonUI
 
 final class DashboardLayoutTests: XCTestCase {
-    private func text(tailscale: Bool = true, lan: Bool = true) -> DashboardText {
+    private func text(tailscale: Bool = true, lan: Bool = true, title: String? = nil) -> DashboardText {
         var cfg = Config()
+        cfg.label = title
         cfg.showTailscaleIP = tailscale
         cfg.showLANIP = lan
         return DashboardText(snapshot: .sample(), config: cfg)
@@ -22,7 +23,7 @@ final class DashboardLayoutTests: XCTestCase {
         XCTAssertEqual(l.position, .topLeft)
         XCTAssertEqual(l.title.top, 64)
         XCTAssertEqual(l.title.anchorX, 90)
-        XCTAssertEqual(l.title.maxWidth, 780)
+        XCTAssertEqual(l.title.maxWidth, 1728 - 2 * 90)
         XCTAssertEqual(l.tailscale?.maxWidth, 780)
         XCTAssertEqual(l.rule, CGRect(x: 90, y: 64 + 144 + 18, width: 220, height: 6))
         XCTAssertEqual(l.cpuChart.width, 780)
@@ -43,7 +44,8 @@ final class DashboardLayoutTests: XCTestCase {
     func testPanelSitsInTheConfiguredCorner() {
         let W: CGFloat = 1728, H: CGFloat = 1117
         for position in [PanelPosition.topLeft, .topRight, .bottomLeft, .bottomRight] {
-            let l = DashboardLayout(size: CGSize(width: W, height: H), scale: 2, text: text(), position: position)
+            // A title narrower than the panel, so the title and rule stay inside it in every corner.
+            let l = DashboardLayout(size: CGSize(width: W, height: H), scale: 2, text: text(title: "m1"), position: position)
             let p = l.panelFrame
             switch position {
             case .topLeft, .bottomLeft: XCTAssertEqual(p.minX, 90, accuracy: 1, "\(position)")
@@ -59,10 +61,45 @@ final class DashboardLayoutTests: XCTestCase {
                 XCTAssertTrue(p.contains(r), "\(name) must be inside the panel at \(position)")
             }
             XCTAssertEqual(l.title.anchorX, p.minX, "\(position)")
+            XCTAssertEqual(l.rule.minX, p.minX, "\(position)")
             XCTAssertEqual(l.title.top, p.minY, "\(position)")
             XCTAssertEqual(l.timestamp.anchorX, p.maxX, "\(position)")
             let ts = l.textFrame("Last updated 12:34:56", font: l.fonts.timestamp, slot: l.timestamp)
             XCTAssertEqual(ts.maxY, p.maxY, accuracy: 1, "timestamp closes the panel at \(position)")
+        }
+    }
+
+    func testLongTitleIsNotTruncatedToThePanelWidth() {
+        let W: CGFloat = 1728, H: CGFloat = 1117
+        let name = "Somebody's MacBook Pro"
+        let width = ceil(NSAttributedString(string: name, attributes: [.font: DashboardFonts(u: 1).title]).size().width)
+        XCTAssertGreaterThan(width, 780)
+        XCTAssertLessThan(width, W - 2 * 90)
+        for position in [PanelPosition.topLeft, .topRight, .bottomLeft, .bottomRight] {
+            let l = DashboardLayout(size: CGSize(width: W, height: H), scale: 2, text: text(title: name), position: position)
+            let frame = l.textFrame(name, font: l.fonts.title, slot: l.title)
+            XCTAssertEqual(frame.width, width, accuracy: 0.5, "the whole title must be shown at \(position)")
+            XCTAssertEqual(l.rule.minX, l.title.anchorX, "the rule starts where the title starts at \(position)")
+            XCTAssertEqual(l.panelFrame.width, 780, "\(position)")
+            switch position {
+            case .topLeft, .bottomLeft:
+                XCTAssertEqual(frame.minX, 90, accuracy: 0.5, "\(position)")
+            case .topRight, .bottomRight:
+                XCTAssertEqual(frame.maxX, W - 90, accuracy: 0.5, "the title must end at the panel's right edge at \(position)")
+            }
+            XCTAssertGreaterThanOrEqual(frame.minX, 90 - 0.5, "\(position)")
+            XCTAssertLessThanOrEqual(frame.maxX, W - 90 + 0.5, "\(position)")
+        }
+    }
+
+    func testOverlongTitleIsTruncatedBetweenTheMargins() {
+        let W: CGFloat = 1728
+        let name = String(repeating: "W", count: 60)
+        for position in [PanelPosition.bottomLeft, .bottomRight] {
+            let l = DashboardLayout(size: CGSize(width: W, height: 1117), scale: 2, text: text(title: name), position: position)
+            let frame = l.textFrame(name, font: l.fonts.title, slot: l.title)
+            XCTAssertEqual(frame.minX, 90, accuracy: 0.5, "\(position)")
+            XCTAssertEqual(frame.maxX, W - 90, accuracy: 0.5, "\(position)")
         }
     }
 
@@ -186,7 +223,10 @@ final class DashboardLayersTests: XCTestCase {
         cfg.position = .bottomRight
         layers.apply(config: cfg)
         XCTAssertEqual(layers.cpuChart.frame.maxX, 1728 - 90, accuracy: 1)
-        XCTAssertEqual(layers.title.frame.minX, 1728 - 90 - 780, accuracy: 1)
+        // The sample title is wider than the panel, so it ends at the panel's right edge.
+        XCTAssertEqual(layers.title.frame.maxX, 1728 - 90, accuracy: 1)
+        XCTAssertEqual(layers.title.string as? String, "wallmon-sample")
+        XCTAssertEqual(layers.rule.frame.minX, layers.title.frame.minX, accuracy: 1)
         XCTAssertNotEqual(layers.title.frame.minY, topLeftTitle.minY)
         XCTAssertEqual(layers.timestamp.frame.maxX, 1728 - 90, accuracy: 1)
         XCTAssertEqual(layers.timestamp.frame.maxY, 1117 - 64, accuracy: 1)

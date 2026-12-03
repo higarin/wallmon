@@ -53,7 +53,7 @@ public final class AppController: NSObject, NSApplicationDelegate {
             foreground=#\(new.foreground.hexString, privacy: .public) accent=#\(new.accent.hexString, privacy: .public) \
             label=\(new.label ?? "(computer name)", privacy: .public) \
             showTailscaleIP=\(new.showTailscaleIP, privacy: .public) showLANIP=\(new.showLANIP, privacy: .public) \
-            interval=\(new.interval, privacy: .public)
+            interval=\(new.interval, privacy: .public) position=\(new.position.rawValue, privacy: .public)
             """)
     }
 

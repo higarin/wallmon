@@ -46,16 +46,18 @@ enum BaselineShift {
 
 /// Positions of every dashboard element in a top-left-origin coordinate space of the display's size.
 ///
-/// Every element forms one compact panel anchored to a screen corner. Rows stack inside the panel
-/// exactly like the original wallpaper renderer, using a layout unit `u` relative to a
-/// 1728 x 1117 pt display so every display gets the same proportions.
+/// The elements form one compact panel anchored to a screen corner; only a title wider than the
+/// panel grows out of it toward the far side of the screen. Rows stack inside the panel exactly
+/// like the original wallpaper renderer, using a layout unit `u` relative to a 1728 x 1117 pt
+/// display so every display gets the same proportions.
 public struct DashboardLayout {
     public let size: CGSize
     public let scale: CGFloat
     public let u: CGFloat
     public let fonts: DashboardFonts
     public let position: PanelPosition
-    /// The panel holding every element, in screen coordinates.
+    /// The panel in screen coordinates. It holds every element except the part of a long title
+    /// (and, in a right corner, its accent rule) that grows out of it.
     public let panelFrame: CGRect
 
     public let title: TextSlot
@@ -88,14 +90,25 @@ public struct DashboardLayout {
         let f = DashboardFonts(u: u)
         fonts = f
         let margin = 90 * u
-        let panelW = min(780 * u, W - 2 * margin)
+        let fullWidth = W - 2 * margin
+        let panelW = min(780 * u, fullWidth)
+
+        // The title may use the whole width between the margins. In a right corner a title wider
+        // than the panel ends at the panel's right edge and starts left of the panel instead.
+        let titleSize = NSAttributedString(string: text.title, attributes: [.font: f.title]).size()
+        let titleX: CGFloat
+        switch position {
+        case .topLeft, .bottomLeft: titleX = 0
+        case .topRight, .bottomRight: titleX = min(0, panelW - min(ceil(titleSize.width), fullWidth))
+        }
 
         // Rows are stacked in panel-local coordinates, then moved to the panel's origin.
         var y: CGFloat = 0
-        let title = TextSlot(anchorX: 0, top: y, maxWidth: panelW, alignment: .left)
-        y += Self.lineHeight(text.title, f.title) + 18 * u
+        let title = TextSlot(anchorX: titleX, top: y, maxWidth: fullWidth, alignment: .left)
+        y += titleSize.height + 18 * u
 
-        let rule = CGRect(x: 0, y: y, width: 220 * u, height: 6 * u)
+        // The rule starts where the title starts.
+        let rule = CGRect(x: titleX, y: y, width: 220 * u, height: 6 * u)
         y += 34 * u
 
         func addressLine(_ line: String?) -> TextSlot? {
