@@ -30,6 +30,12 @@ public struct RGBColor: Equatable, Hashable, Sendable {
     public var blueComponent: Double { Double(blue) / 255 }
 }
 
+/// The screen corner the dashboard panel is anchored to.
+public enum PanelPosition: String, Equatable, Sendable {
+    case topLeft = "top-left", topRight = "top-right"
+    case bottomLeft = "bottom-left", bottomRight = "bottom-right"
+}
+
 /// User settings read from `~/.config/wallmon/config` (Ghostty-style `key = value` lines).
 public struct Config: Equatable, Sendable {
     public static let defaultInterval = 2
@@ -44,6 +50,8 @@ public struct Config: Equatable, Sendable {
     public var showLANIP = true
     /// Sampling interval in seconds.
     public var interval = Config.defaultInterval
+    /// Screen corner the dashboard panel sits in.
+    public var position: PanelPosition = .bottomLeft
 
     public init() {}
 
@@ -80,6 +88,7 @@ public struct Config: Equatable, Sendable {
             case "show-lan-ip": if let b = parseBool(value) { cfg.showLANIP = b }
             case "interval":
                 if let n = Int(value), intervalRange.contains(n) { cfg.interval = n }
+            case "position": if let p = PanelPosition(rawValue: value) { cfg.position = p }
             default: break // unknown keys ignored
             }
         }

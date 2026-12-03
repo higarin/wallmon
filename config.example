@@ -22,3 +22,7 @@ show-tailscale-ip = true
 
 # LAN IP (en0) を表示する (true / false)。(既定: true)
 show-lan-ip = true
+
+# ダッシュボードを表示する画面の隅 (top-left / top-right / bottom-left / bottom-right)。
+# ウィンドウに隠れにくい隅を選べます。(既定: bottom-left)
+position = bottom-left

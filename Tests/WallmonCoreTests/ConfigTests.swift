@@ -12,6 +12,7 @@ final class ConfigTests: XCTestCase {
         XCTAssertTrue(cfg.showTailscaleIP)
         XCTAssertTrue(cfg.showLANIP)
         XCTAssertEqual(cfg.interval, 2)
+        XCTAssertEqual(cfg.position, .bottomLeft)
     }
 
     func testMissingFileGivesDefaults() {
@@ -25,6 +26,29 @@ final class ConfigTests: XCTestCase {
         let cfg = Config.load(path: url.path)
         XCTAssertEqual(cfg.background, RGBColor(red: 0x10, green: 0x20, blue: 0x30))
         XCTAssertEqual(cfg.interval, 5)
+    }
+
+    // MARK: position
+
+    func testPositionDefaultsToBottomLeft() {
+        XCTAssertEqual(Config().position, .bottomLeft)
+    }
+
+    func testAllPositionValuesParse() {
+        let cases: [(String, PanelPosition)] = [
+            ("top-left", .topLeft), ("top-right", .topRight),
+            ("bottom-left", .bottomLeft), ("bottom-right", .bottomRight),
+        ]
+        for (raw, expected) in cases {
+            XCTAssertEqual(Config.parse("position = \(raw)").position, expected, raw)
+        }
+    }
+
+    func testInvalidOrMissingPositionKeepsBottomLeft() {
+        XCTAssertEqual(Config.parse("position = middle").position, .bottomLeft)
+        XCTAssertEqual(Config.parse("position = Top-Left").position, .bottomLeft)
+        XCTAssertEqual(Config.parse("position = top-right\nposition = nope").position, .topRight)
+        XCTAssertEqual(Config.parse("interval = 3").position, .bottomLeft)
     }
 
     // MARK: colors

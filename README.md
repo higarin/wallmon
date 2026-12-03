@@ -28,6 +28,7 @@ Ghostty-style plain-text config at `~/.config/wallmon/config`
 | `label` | Title text (default: the computer's name) | — |
 | `show-tailscale-ip` | Show Tailscale IP (`true`/`false`) | `true` |
 | `show-lan-ip` | Show LAN IP of en0 (`true`/`false`) | `true` |
+| `position` | Screen corner of the dashboard panel (`top-left`/`top-right`/`bottom-left`/`bottom-right`) | `bottom-left` |
 
 See `config.example` for a commented template.
 
