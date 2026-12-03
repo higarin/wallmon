@@ -42,7 +42,7 @@ public final class ChartLayer: CALayer {
     func setGeometry(frame: CGRect, u: CGFloat, scale: CGFloat) {
         self.frame = frame
         self.u = u
-        cornerRadius = 10 * u
+        cornerRadius = 5 * u
         // One device pixel tall, its bottom edge on the 50% line.
         grid.frame = CGRect(x: 0, y: (frame.height / 2 * scale).rounded() / scale - 1 / scale,
                             width: frame.width, height: 1 / scale)
