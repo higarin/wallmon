@@ -27,10 +27,12 @@ public enum FallbackWallpaper {
     }
 
     /// The image file for a display. Keyed by everything that changes the image (background color,
-    /// pixel size and title) so any change gets a new path, which makes the system reload it, while
-    /// reruns with the same content reuse the same file.
-    public static func fileURL(background: WallmonCore.RGBColor, display: Display, title: String, directory: URL) -> URL {
-        let name = "fallback-\(background.hexString)-\(display.pixelSize.width)x\(display.pixelSize.height)-\(titleHash(title))"
+    /// pixel size, title and panel corner) so any change gets a new path, which makes the system
+    /// reload it, while reruns with the same content reuse the same file.
+    public static func fileURL(background: WallmonCore.RGBColor, display: Display, title: String,
+                               position: PanelPosition, directory: URL) -> URL {
+        let name = "fallback-\(background.hexString)-\(display.pixelSize.width)x\(display.pixelSize.height)"
+            + "-\(titleHash(title))-\(position.rawValue)"
         return directory.appendingPathComponent(name + ".png")
     }
 
@@ -85,7 +87,8 @@ public enum FallbackWallpaper {
         var result: [(NSScreen, URL)] = []
         for screen in screens {
             let display = Display(size: screen.frame.size, scale: screen.backingScaleFactor, isMain: screen == main)
-            let url = fileURL(background: config.background, display: display, title: title, directory: directory)
+            let url = fileURL(background: config.background, display: display, title: title,
+                              position: config.position, directory: directory)
             try write(config: config, display: display, computerName: name, to: url)
             // Fill the screen; the image is already the display's exact pixel size.
             let options: [NSWorkspace.DesktopImageOptionKey: Any] = [

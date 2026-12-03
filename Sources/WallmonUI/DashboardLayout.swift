@@ -46,13 +46,17 @@ enum BaselineShift {
 
 /// Positions of every dashboard element in a top-left-origin coordinate space of the display's size.
 ///
-/// The arithmetic stacks rows from the top exactly like the original wallpaper renderer, using a
-/// layout unit `u` relative to a 1728 x 1117 pt display so every display gets the same proportions.
+/// Every element forms one compact panel anchored to a screen corner. Rows stack inside the panel
+/// exactly like the original wallpaper renderer, using a layout unit `u` relative to a
+/// 1728 x 1117 pt display so every display gets the same proportions.
 public struct DashboardLayout {
     public let size: CGSize
     public let scale: CGFloat
     public let u: CGFloat
     public let fonts: DashboardFonts
+    public let position: PanelPosition
+    /// The panel holding every element, in screen coordinates.
+    public let panelFrame: CGRect
 
     public let title: TextSlot
     public let rule: CGRect
@@ -72,68 +76,105 @@ public struct DashboardLayout {
         min(size.width / 1728, size.height / 1117)
     }
 
-    /// Lays out the dashboard for `text`; only the title and address lines influence the geometry.
-    public init(size: CGSize, scale: CGFloat, text: DashboardText) {
+    /// Lays out the dashboard for `text` in the given screen corner; only the title and address
+    /// lines influence the geometry.
+    public init(size: CGSize, scale: CGFloat, text: DashboardText, position: PanelPosition = .bottomLeft) {
         self.size = size
         self.scale = scale
+        self.position = position
         let W = size.width, H = size.height
         let u = Self.unit(for: size)
         self.u = u
         let f = DashboardFonts(u: u)
         fonts = f
         let margin = 90 * u
-        let fullWidth = W - 2 * margin
+        let panelW = min(780 * u, W - 2 * margin)
 
-        var y = 64 * u
-        title = TextSlot(anchorX: margin, top: y, maxWidth: fullWidth, alignment: .left)
+        // Rows are stacked in panel-local coordinates, then moved to the panel's origin.
+        var y: CGFloat = 0
+        let title = TextSlot(anchorX: 0, top: y, maxWidth: panelW, alignment: .left)
         y += Self.lineHeight(text.title, f.title) + 18 * u
 
-        rule = CGRect(x: margin, y: y, width: 220 * u, height: 6 * u)
+        let rule = CGRect(x: 0, y: y, width: 220 * u, height: 6 * u)
         y += 34 * u
 
         func addressLine(_ line: String?) -> TextSlot? {
             guard let line else { return nil }
-            let slot = TextSlot(anchorX: margin, top: y, maxWidth: fullWidth, alignment: .left,
+            let slot = TextSlot(anchorX: 0, top: y, maxWidth: panelW, alignment: .left,
                                 baselineShift: BaselineShift.address * u)
             y += Self.lineHeight(line, f.address) + 16 * u
             return slot
         }
-        tailscale = addressLine(text.tailscaleLine)
-        lan = addressLine(text.lanLine)
+        let tailscale = addressLine(text.tailscaleLine)
+        let lan = addressLine(text.lanLine)
 
         y += 56 * u
-        let barW = min(780 * u, fullWidth)
         // Value text sits 6u above the label; its height sets where the chart or bar starts.
         let headerH = Self.lineHeight("0%", f.rowValue)
         func header() -> (TextSlot, TextSlot, CGFloat) {
-            let label = TextSlot(anchorX: margin, top: y, maxWidth: barW, alignment: .left)
-            let value = TextSlot(anchorX: margin + barW, top: y - 6 * u, maxWidth: barW, alignment: .right,
+            let label = TextSlot(anchorX: 0, top: y, maxWidth: panelW, alignment: .left)
+            let value = TextSlot(anchorX: panelW, top: y - 6 * u, maxWidth: panelW, alignment: .right,
                                  baselineShift: BaselineShift.rowValue * u)
             return (label, value, y + headerH + 14 * u)
         }
 
         let chartH = 74 * u
-        var top: CGFloat
-        (cpuLabel, cpuValue, top) = header()
-        cpuChart = CGRect(x: margin, y: top, width: barW, height: chartH)
-        y = top + chartH + 46 * u
+        let (cpuLabel, cpuValue, cpuTop) = header()
+        let cpuChart = CGRect(x: 0, y: cpuTop, width: panelW, height: chartH)
+        y = cpuTop + chartH + 46 * u
 
-        (memoryLabel, memoryValue, top) = header()
-        memoryChart = CGRect(x: margin, y: top, width: barW, height: chartH)
-        y = top + chartH + 46 * u
+        let (memoryLabel, memoryValue, memoryTop) = header()
+        let memoryChart = CGRect(x: 0, y: memoryTop, width: panelW, height: chartH)
+        y = memoryTop + chartH + 46 * u
 
         let barH = 30 * u
-        (diskLabel, diskValue, top) = header()
-        diskTrack = CGRect(x: margin, y: top, width: barW, height: barH)
-        y = top + barH + 46 * u
+        let (diskLabel, diskValue, diskTop) = header()
+        let diskTrack = CGRect(x: 0, y: diskTop, width: panelW, height: barH)
+        y = diskTop + barH + 46 * u
 
-        load = TextSlot(anchorX: margin, top: y + 6 * u, maxWidth: fullWidth, alignment: .left,
-                        baselineShift: BaselineShift.small * u)
+        let load = TextSlot(anchorX: 0, top: y + 6 * u, maxWidth: panelW, alignment: .left,
+                            baselineShift: BaselineShift.small * u)
+        y = load.top + Self.lineHeight("Load Average   0.00   0.00   0.00", f.load) + 14 * u
 
-        // Anchored to the bottom-right corner.
+        // Right-aligned to the panel's right edge, below the load line.
         let tsH = Self.lineHeight("Last updated 00:00:00", f.timestamp)
-        timestamp = TextSlot(anchorX: W - 60 * u, top: H - 46 * u - tsH - 4, maxWidth: W - 60 * u, alignment: .right,
-                             baselineShift: BaselineShift.small * u)
+        let timestamp = TextSlot(anchorX: panelW, top: y, maxWidth: panelW, alignment: .right,
+                                 baselineShift: BaselineShift.small * u)
+        let contentH = y + tsH
+
+        let originX: CGFloat, originY: CGFloat
+        switch position {
+        case .topLeft, .bottomLeft: originX = margin
+        case .topRight, .bottomRight: originX = W - margin - panelW
+        }
+        switch position {
+        case .topLeft, .topRight: originY = 64 * u
+        case .bottomLeft, .bottomRight: originY = H - 64 * u - contentH
+        }
+        panelFrame = CGRect(x: originX, y: originY, width: panelW, height: contentH)
+
+        func move(_ s: TextSlot) -> TextSlot {
+            var s = s
+            s.anchorX += originX
+            s.top += originY
+            return s
+        }
+        func move(_ r: CGRect) -> CGRect { r.offsetBy(dx: originX, dy: originY) }
+        self.title = move(title)
+        self.rule = move(rule)
+        self.tailscale = tailscale.map(move)
+        self.lan = lan.map(move)
+        self.cpuLabel = move(cpuLabel)
+        self.cpuValue = move(cpuValue)
+        self.cpuChart = move(cpuChart)
+        self.memoryLabel = move(memoryLabel)
+        self.memoryValue = move(memoryValue)
+        self.memoryChart = move(memoryChart)
+        self.diskLabel = move(diskLabel)
+        self.diskValue = move(diskValue)
+        self.diskTrack = move(diskTrack)
+        self.load = move(load)
+        self.timestamp = move(timestamp)
     }
 
     /// Height of one line of `s` as laid out by AppKit's string drawing.

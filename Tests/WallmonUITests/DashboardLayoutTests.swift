@@ -18,9 +18,12 @@ final class DashboardLayoutTests: XCTestCase {
     }
 
     func testReferenceGeometry() {
-        let l = DashboardLayout(size: CGSize(width: 1728, height: 1117), scale: 2, text: text())
+        let l = DashboardLayout(size: CGSize(width: 1728, height: 1117), scale: 2, text: text(), position: .topLeft)
+        XCTAssertEqual(l.position, .topLeft)
         XCTAssertEqual(l.title.top, 64)
         XCTAssertEqual(l.title.anchorX, 90)
+        XCTAssertEqual(l.title.maxWidth, 780)
+        XCTAssertEqual(l.tailscale?.maxWidth, 780)
         XCTAssertEqual(l.rule, CGRect(x: 90, y: 64 + 144 + 18, width: 220, height: 6))
         XCTAssertEqual(l.cpuChart.width, 780)
         XCTAssertEqual(l.cpuChart.height, 74)
@@ -28,25 +31,92 @@ final class DashboardLayoutTests: XCTestCase {
         XCTAssertEqual(l.cpuValue.anchorX, 90 + 780)
         XCTAssertEqual(l.cpuValue.top, l.cpuLabel.top - 6)
         XCTAssertEqual(l.memoryChart.minY - l.cpuChart.maxY, l.cpuChart.minY - l.cpuLabel.top + 46)
-        XCTAssertEqual(l.timestamp.anchorX, 1728 - 60)
+        // The timestamp sits inside the panel, right-aligned below the load line.
+        let loadH = DashboardLayout.lineHeight("Load Average   0.00   0.00   0.00", l.fonts.load)
+        let tsH = DashboardLayout.lineHeight("Last updated 00:00:00", l.fonts.timestamp)
+        XCTAssertEqual(l.timestamp.anchorX, 90 + 780)
         XCTAssertEqual(l.timestamp.alignment, .right)
+        XCTAssertEqual(l.timestamp.top, l.load.top + loadH + 14, accuracy: 0.001)
+        XCTAssertEqual(l.panelFrame, CGRect(x: 90, y: 64, width: 780, height: l.timestamp.top + tsH - 64))
+    }
+
+    func testPanelSitsInTheConfiguredCorner() {
+        let W: CGFloat = 1728, H: CGFloat = 1117
+        for position in [PanelPosition.topLeft, .topRight, .bottomLeft, .bottomRight] {
+            let l = DashboardLayout(size: CGSize(width: W, height: H), scale: 2, text: text(), position: position)
+            let p = l.panelFrame
+            switch position {
+            case .topLeft, .bottomLeft: XCTAssertEqual(p.minX, 90, accuracy: 1, "\(position)")
+            case .topRight, .bottomRight: XCTAssertEqual(p.maxX, W - 90, accuracy: 1, "\(position)")
+            }
+            switch position {
+            case .topLeft, .topRight: XCTAssertEqual(p.minY, 64, accuracy: 1, "\(position)")
+            case .bottomLeft, .bottomRight: XCTAssertEqual(p.maxY, H - 64, accuracy: 1, "\(position)")
+            }
+            XCTAssertEqual(p.width, 780, "\(position)")
+            for (name, r) in [("rule", l.rule), ("cpuChart", l.cpuChart), ("memoryChart", l.memoryChart),
+                              ("diskTrack", l.diskTrack)] {
+                XCTAssertTrue(p.contains(r), "\(name) must be inside the panel at \(position)")
+            }
+            XCTAssertEqual(l.title.anchorX, p.minX, "\(position)")
+            XCTAssertEqual(l.title.top, p.minY, "\(position)")
+            XCTAssertEqual(l.timestamp.anchorX, p.maxX, "\(position)")
+            let ts = l.textFrame("Last updated 12:34:56", font: l.fonts.timestamp, slot: l.timestamp)
+            XCTAssertEqual(ts.maxY, p.maxY, accuracy: 1, "timestamp closes the panel at \(position)")
+        }
+    }
+
+    func testDefaultPositionIsBottomLeft() {
+        let l = DashboardLayout(size: CGSize(width: 1728, height: 1117), scale: 2, text: text())
+        XCTAssertEqual(l.position, .bottomLeft)
+        XCTAssertEqual(l.panelFrame.minX, 90)
+        XCTAssertEqual(l.panelFrame.maxY, 1117 - 64, accuracy: 0.001)
+    }
+
+    func testPanelKeepsTheSameShapeInEveryCorner() {
+        let size = CGSize(width: 1728, height: 1117)
+        let ref = DashboardLayout(size: size, scale: 2, text: text(), position: .topLeft)
+        for position in [PanelPosition.topRight, .bottomLeft, .bottomRight] {
+            let l = DashboardLayout(size: size, scale: 2, text: text(), position: position)
+            let dx = l.panelFrame.minX - ref.panelFrame.minX, dy = l.panelFrame.minY - ref.panelFrame.minY
+            XCTAssertEqual(l.panelFrame.size, ref.panelFrame.size)
+            XCTAssertEqual(l.cpuChart, ref.cpuChart.offsetBy(dx: dx, dy: dy))
+            XCTAssertEqual(l.diskTrack, ref.diskTrack.offsetBy(dx: dx, dy: dy))
+            XCTAssertEqual(l.load.top - ref.load.top, dy, accuracy: 0.001)
+            XCTAssertEqual(l.timestamp.anchorX - ref.timestamp.anchorX, dx, accuracy: 0.001)
+            XCTAssertEqual(l.timestamp.top - ref.timestamp.top, dy, accuracy: 0.001)
+        }
     }
 
     func testHiddenAddressLinesMoveRowsUp() {
-        let both = DashboardLayout(size: CGSize(width: 1728, height: 1117), scale: 2, text: text())
-        let none = DashboardLayout(size: CGSize(width: 1728, height: 1117), scale: 2, text: text(tailscale: false, lan: false))
+        let size = CGSize(width: 1728, height: 1117)
+        let both = DashboardLayout(size: size, scale: 2, text: text(), position: .topLeft)
+        let none = DashboardLayout(size: size, scale: 2, text: text(tailscale: false, lan: false), position: .topLeft)
         XCTAssertNil(none.tailscale)
         XCTAssertNil(none.lan)
         let lineStep = DashboardLayout.lineHeight("LAN", both.fonts.address) + 16
         XCTAssertEqual(both.cpuLabel.top - none.cpuLabel.top, 2 * lineStep, accuracy: 0.001)
-        // The timestamp is anchored to the bottom and does not move.
-        XCTAssertEqual(both.timestamp, none.timestamp)
+        // The timestamp is part of the panel and moves up with the rows; the panel shrinks.
+        XCTAssertEqual(both.timestamp.top - none.timestamp.top, 2 * lineStep, accuracy: 0.001)
+        XCTAssertEqual(both.timestamp.anchorX, none.timestamp.anchorX)
+        XCTAssertEqual(both.panelFrame.height - none.panelFrame.height, 2 * lineStep, accuracy: 0.001)
+
+        // Anchored to a bottom corner, the panel keeps its bottom edge and the title moves down instead.
+        let bothB = DashboardLayout(size: size, scale: 2, text: text(), position: .bottomLeft)
+        let noneB = DashboardLayout(size: size, scale: 2, text: text(tailscale: false, lan: false), position: .bottomLeft)
+        XCTAssertEqual(bothB.panelFrame.maxY, noneB.panelFrame.maxY, accuracy: 0.001)
+        XCTAssertEqual(bothB.timestamp, noneB.timestamp)
+        XCTAssertEqual(bothB.cpuLabel.top, noneB.cpuLabel.top, accuracy: 0.001)
+        XCTAssertEqual(noneB.title.top - bothB.title.top, 2 * lineStep, accuracy: 0.001)
     }
 
     func testNarrowDisplayClampsBarWidth() {
-        let l = DashboardLayout(size: CGSize(width: 900, height: 1117), scale: 1, text: text())
-        XCTAssertEqual(l.u, 900.0 / 1728)
-        XCTAssertLessThanOrEqual(l.cpuChart.maxX, 900 - 90 * l.u + 0.001)
+        for position in [PanelPosition.topLeft, .bottomRight] {
+            let l = DashboardLayout(size: CGSize(width: 900, height: 1117), scale: 1, text: text(), position: position)
+            XCTAssertEqual(l.u, 900.0 / 1728)
+            XCTAssertLessThanOrEqual(l.cpuChart.maxX, 900 - 90 * l.u + 0.001)
+            XCTAssertGreaterThanOrEqual(l.panelFrame.minX, 90 * l.u - 0.001)
+        }
     }
 
     func testTextFramesAreSnappedToPixels() {
@@ -64,7 +134,7 @@ final class DashboardLayoutTests: XCTestCase {
     }
 
     func testRightAlignedFrameEndsAtAnchor() {
-        let l = DashboardLayout(size: CGSize(width: 1728, height: 1117), scale: 2, text: text())
+        let l = DashboardLayout(size: CGSize(width: 1728, height: 1117), scale: 2, text: text(), position: .topLeft)
         let r = l.textFrame("18%", font: l.fonts.rowValue, slot: l.cpuValue)
         XCTAssertEqual(r.maxX, 870, accuracy: 0.5)
         let long = l.textFrame(String(repeating: "W", count: 200), font: l.fonts.rowValue, slot: l.cpuValue)
@@ -103,6 +173,23 @@ final class DashboardLayersTests: XCTestCase {
         XCTAssertTrue(layers.tailscale.isHidden)
         XCTAssertEqual(layers.title.string as? String, "renamed")
         XCTAssertEqual(layers.root.backgroundColor?.components?.map { ($0 * 255).rounded() }, [0x10, 0x20, 0x30, 255])
+    }
+
+    func testPositionOnlyChangeMovesThePanel() {
+        var cfg = Config()
+        cfg.position = .topLeft
+        let layers = DashboardLayers(size: CGSize(width: 1728, height: 1117), scale: 2, config: cfg)
+        layers.apply(snapshot: .sample())
+        XCTAssertEqual(layers.title.frame.minY, 64, accuracy: 1)
+        XCTAssertEqual(layers.cpuChart.frame.minX, 90, accuracy: 1)
+        let topLeftTitle = layers.title.frame
+        cfg.position = .bottomRight
+        layers.apply(config: cfg)
+        XCTAssertEqual(layers.cpuChart.frame.maxX, 1728 - 90, accuracy: 1)
+        XCTAssertEqual(layers.title.frame.minX, 1728 - 90 - 780, accuracy: 1)
+        XCTAssertNotEqual(layers.title.frame.minY, topLeftTitle.minY)
+        XCTAssertEqual(layers.timestamp.frame.maxX, 1728 - 90, accuracy: 1)
+        XCTAssertEqual(layers.timestamp.frame.maxY, 1117 - 64, accuracy: 1)
     }
 
     func testScaleChangeUpdatesContentsScale() {

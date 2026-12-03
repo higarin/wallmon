@@ -8,9 +8,19 @@ final class FallbackWallpaperTests: XCTestCase {
     private let dir = URL(fileURLWithPath: "/tmp/wallmon-test", isDirectory: true)
     private let main = FallbackWallpaper.Display(size: CGSize(width: 1728, height: 1117), scale: 2, isMain: true)
 
-    func testFileNameCarriesColorPixelSizeAndTitleHash() {
-        let url = FallbackWallpaper.fileURL(background: WallmonCore.RGBColor(hex: "#1F3A5F")!, display: main, title: "m1", directory: dir)
-        XCTAssertEqual(url.path, "/tmp/wallmon-test/fallback-1f3a5f-3456x2234-\(FallbackWallpaper.titleHash("m1")).png")
+    func testFileNameCarriesColorPixelSizeTitleHashAndPosition() {
+        let url = FallbackWallpaper.fileURL(background: WallmonCore.RGBColor(hex: "#1F3A5F")!, display: main, title: "m1",
+                                            position: .bottomLeft, directory: dir)
+        XCTAssertEqual(url.path, "/tmp/wallmon-test/fallback-1f3a5f-3456x2234-\(FallbackWallpaper.titleHash("m1"))-bottom-left.png")
+    }
+
+    func testPositionChangeGetsANewFile() {
+        let a = FallbackWallpaper.fileURL(background: Config().background, display: main, title: "m1",
+                                          position: .bottomLeft, directory: dir)
+        let b = FallbackWallpaper.fileURL(background: Config().background, display: main, title: "m1",
+                                          position: .topRight, directory: dir)
+        XCTAssertNotEqual(a, b)
+        XCTAssertTrue(b.lastPathComponent.hasSuffix("-top-right.png"))
     }
 
     func testTitleHashIsStableFNV1a() {
@@ -23,20 +33,20 @@ final class FallbackWallpaperTests: XCTestCase {
 
     func testSecondaryDisplayOfTheSamePixelSizeSharesTheFile() {
         let other = FallbackWallpaper.Display(size: CGSize(width: 1728, height: 1117), scale: 2, isMain: false)
-        let a = FallbackWallpaper.fileURL(background: Config().background, display: main, title: "m1", directory: dir)
-        let b = FallbackWallpaper.fileURL(background: Config().background, display: other, title: "m1", directory: dir)
+        let a = FallbackWallpaper.fileURL(background: Config().background, display: main, title: "m1", position: .bottomLeft, directory: dir)
+        let b = FallbackWallpaper.fileURL(background: Config().background, display: other, title: "m1", position: .bottomLeft, directory: dir)
         XCTAssertEqual(a, b)
     }
 
     func testSecondaryDisplayOfAnotherPixelSizeGetsItsOwnFile() {
         let other = FallbackWallpaper.Display(size: CGSize(width: 1920, height: 1080), scale: 1, isMain: false)
-        let url = FallbackWallpaper.fileURL(background: Config().background, display: other, title: "m1", directory: dir)
+        let url = FallbackWallpaper.fileURL(background: Config().background, display: other, title: "m1", position: .bottomLeft, directory: dir)
         XCTAssertTrue(url.lastPathComponent.hasPrefix("fallback-1f3a5f-1920x1080-"))
     }
 
     func testTitleChangeGetsANewFile() {
-        let a = FallbackWallpaper.fileURL(background: Config().background, display: main, title: "m1", directory: dir)
-        let b = FallbackWallpaper.fileURL(background: Config().background, display: main, title: "office", directory: dir)
+        let a = FallbackWallpaper.fileURL(background: Config().background, display: main, title: "m1", position: .bottomLeft, directory: dir)
+        let b = FallbackWallpaper.fileURL(background: Config().background, display: main, title: "office", position: .bottomLeft, directory: dir)
         XCTAssertNotEqual(a, b)
     }
 
@@ -62,11 +72,31 @@ final class FallbackWallpaperTests: XCTestCase {
     }
 
     func testTitleAndRuleMatchTheLiveLayout() {
-        let live = DashboardLayers(size: main.size, scale: 2, config: Config())
-        live.apply(snapshot: .sample())
-        let fallback = DashboardLayers(size: main.size, scale: 2, config: Config(), showsStats: false)
+        // With matching address lines the panel has the same height, so every corner lines up.
+        let sample = Snapshot.sample()
+        let noAddresses = Snapshot(timestamp: sample.timestamp, cpuPercent: sample.cpuPercent,
+                                   memoryPercent: sample.memoryPercent, load: sample.load, disk: sample.disk,
+                                   computerName: sample.computerName, lanIP: nil, tailscaleIP: nil,
+                                   cpuHistory: sample.cpuHistory, memoryHistory: sample.memoryHistory,
+                                   historyCapacity: sample.historyCapacity, interval: sample.interval)
+        for position in [PanelPosition.topLeft, .topRight, .bottomLeft, .bottomRight] {
+            var cfg = Config()
+            cfg.position = position
+            let live = DashboardLayers(size: main.size, scale: 2, config: cfg)
+            live.apply(snapshot: noAddresses)
+            let fallback = DashboardLayers(size: main.size, scale: 2, config: cfg, showsStats: false)
+            fallback.apply(snapshot: FallbackWallpaper.snapshot(computerName: "wallmon-sample"))
+            XCTAssertEqual(fallback.title.string as? String, "wallmon-sample")
+            XCTAssertEqual(fallback.title.frame, live.title.frame, "\(position)")
+            XCTAssertEqual(fallback.rule.frame, live.rule.frame, "\(position)")
+        }
+        // Top corners do not depend on the address lines at all.
+        var top = Config()
+        top.position = .topLeft
+        let live = DashboardLayers(size: main.size, scale: 2, config: top)
+        live.apply(snapshot: sample)
+        let fallback = DashboardLayers(size: main.size, scale: 2, config: top, showsStats: false)
         fallback.apply(snapshot: FallbackWallpaper.snapshot(computerName: "wallmon-sample"))
-        XCTAssertEqual(fallback.title.string as? String, "wallmon-sample")
         XCTAssertEqual(fallback.title.frame, live.title.frame)
         XCTAssertEqual(fallback.rule.frame, live.rule.frame)
     }
@@ -75,7 +105,7 @@ final class FallbackWallpaperTests: XCTestCase {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("wallmon-fallback-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmp) }
         let small = FallbackWallpaper.Display(size: CGSize(width: 320, height: 200), scale: 2, isMain: true)
-        let url = FallbackWallpaper.fileURL(background: Config().background, display: small, title: "host", directory: tmp)
+        let url = FallbackWallpaper.fileURL(background: Config().background, display: small, title: "host", position: .bottomLeft, directory: tmp)
         try FallbackWallpaper.write(config: Config(), display: small, computerName: "host", to: url)
         try FallbackWallpaper.write(config: Config(), display: small, computerName: "host", to: url)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: tmp.path), [url.lastPathComponent])

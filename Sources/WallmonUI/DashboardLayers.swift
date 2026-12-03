@@ -93,14 +93,17 @@ public final class DashboardLayers {
         }
     }
 
-    /// Applies new settings: colors are swapped in place, label and visibility changes relayout.
+    /// Applies new settings: colors are swapped in place, label, visibility and position changes relayout.
     public func apply(config new: Config) {
         guard new != config else { return }
         let colorsChanged = new.background != config.background || new.foreground != config.foreground
             || new.accent != config.accent
+        let positionChanged = new.position != config.position
         config = new
         withoutAnimation {
             if colorsChanged { applyColors() }
+            // update() relayouts only when the text lines change, so a corner change alone must force it.
+            if positionChanged { layout = nil }
             if let snapshot { update(DashboardText(snapshot: snapshot, config: config), snapshot: snapshot) }
         }
     }
@@ -137,7 +140,7 @@ public final class DashboardLayers {
     /// Recomputes every frame from the current size, scale and text.
     private func relayout() {
         guard let text, let snapshot else { return }
-        let l = DashboardLayout(size: size, scale: scale, text: text)
+        let l = DashboardLayout(size: size, scale: scale, text: text, position: config.position)
         layout = l
         let f = l.fonts
         setText(title, text.title, f.title, l.title, l, force: true)

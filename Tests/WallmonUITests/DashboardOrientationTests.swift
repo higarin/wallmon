@@ -19,8 +19,10 @@ import WallmonCore
 final class DashboardOrientationTests: XCTestCase {
     private let size = CGSize(width: 1728, height: 1117)
 
-    private func liveView() -> DashboardView {
-        let view = DashboardView(frame: NSRect(origin: .zero, size: size), scale: 2, config: Config())
+    private func liveView(position: PanelPosition = .bottomLeft) -> DashboardView {
+        var config = Config()
+        config.position = position
+        let view = DashboardView(frame: NSRect(origin: .zero, size: size), scale: 2, config: config)
         view.dashboard.apply(snapshot: .sample())
         return view
     }
@@ -48,29 +50,45 @@ final class DashboardOrientationTests: XCTestCase {
         XCTAssertTrue(view.dashboard.root.isGeometryFlipped, "after the dashboard resizes")
     }
 
-    func testTitleSitsInTopRegionAndLoadInBottomRegion() {
-        let d = liveView().dashboard
+    func testTitleSitsAtTheTopOfATopAnchoredPanel() {
+        let d = liveView(position: .topLeft).dashboard
         let H = size.height
-        XCTAssertLessThan(d.title.frame.minY, H * 0.2, "title must be in the top region")
+        XCTAssertEqual(d.title.frame.minY, 64, accuracy: 1, "title must start at the panel's top edge")
         XCTAssertLessThan(d.rule.frame.minY, H * 0.35, "accent rule must be in the top region")
-        XCTAssertGreaterThan(d.load.frame.minY, H * 0.75, "load average must be in the bottom region")
-        XCTAssertGreaterThan(d.timestamp.frame.minY, H * 0.75, "timestamp must be in the bottom region")
-        XCTAssertGreaterThan(d.timestamp.frame.maxX, size.width * 0.9, "timestamp must hug the right edge")
+        XCTAssertLessThan(d.title.frame.minX, size.width * 0.1, "title must hug the left edge")
+        XCTAssertGreaterThan(d.load.frame.minY, d.diskTrack.frame.maxY, "load average must sit below the disk bar")
+        XCTAssertGreaterThan(d.timestamp.frame.minY, d.load.frame.maxY, "timestamp must sit below the load average")
+        XCTAssertEqual(d.timestamp.frame.maxX, 90 + 780, accuracy: 1, "timestamp must end at the panel's right edge")
+    }
+
+    func testTimestampSitsAtTheBottomOfABottomAnchoredPanel() {
+        let H = size.height, W = size.width
+        for position in [PanelPosition.bottomLeft, .bottomRight] {
+            let d = liveView(position: position).dashboard
+            XCTAssertEqual(d.timestamp.frame.maxY, H - 64, accuracy: 1, "timestamp closes the panel at \(position)")
+            XCTAssertGreaterThan(d.load.frame.minY, H * 0.75, "load average must be in the bottom region at \(position)")
+            XCTAssertLessThan(d.title.frame.minY, d.rule.frame.minY, "title must sit above the rule at \(position)")
+            let panelMaxX = position == .bottomLeft ? 90 + 780 : W - 90
+            XCTAssertEqual(d.timestamp.frame.maxX, panelMaxX, accuracy: 1, "timestamp must end at the panel's right edge")
+            XCTAssertEqual(d.cpuChart.frame.maxX, panelMaxX, accuracy: 1)
+        }
     }
 
     func testRowsStackInOrderFromTheTop() {
-        let d = liveView().dashboard
-        let order: [(String, CALayer)] = [
-            ("title", d.title), ("rule", d.rule),
-            ("tailscale", d.tailscale), ("lan", d.lan),
-            ("cpuLabel", d.cpuLabel), ("cpuChart", d.cpuChart),
-            ("memoryLabel", d.memoryLabel), ("memoryChart", d.memoryChart),
-            ("diskLabel", d.diskLabel), ("diskTrack", d.diskTrack),
-            ("load", d.load),
-        ]
-        for (a, b) in zip(order, order.dropFirst()) {
-            XCTAssertLessThanOrEqual(a.1.frame.minY, b.1.frame.minY,
-                                     "\(a.0) must not start below \(b.0)")
+        for position in [PanelPosition.topLeft, .topRight, .bottomLeft, .bottomRight] {
+            let d = liveView(position: position).dashboard
+            let order: [(String, CALayer)] = [
+                ("title", d.title), ("rule", d.rule),
+                ("tailscale", d.tailscale), ("lan", d.lan),
+                ("cpuLabel", d.cpuLabel), ("cpuChart", d.cpuChart),
+                ("memoryLabel", d.memoryLabel), ("memoryChart", d.memoryChart),
+                ("diskLabel", d.diskLabel), ("diskTrack", d.diskTrack),
+                ("load", d.load), ("timestamp", d.timestamp),
+            ]
+            for (a, b) in zip(order, order.dropFirst()) {
+                XCTAssertLessThanOrEqual(a.1.frame.minY, b.1.frame.minY,
+                                         "\(a.0) must not start below \(b.0) at \(position)")
+            }
         }
     }
 

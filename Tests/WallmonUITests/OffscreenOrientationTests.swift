@@ -6,8 +6,8 @@ import WallmonCore
 /// Pins the orientation of the offscreen render path (PNG previews and the fallback
 /// wallpaper), which decides up/down with its own bitmap-context flip rather than the
 /// live view's `isFlipped`. These tests read the rendered pixels directly: the accent
-/// rule must sit at its layout position measured from the top of the image, and the
-/// vertically mirrored position must be plain background.
+/// rule must sit at its layout position near the panel's top, measured from the top of the
+/// image, and the vertically mirrored position must be plain background.
 @MainActor
 final class OffscreenOrientationTests: XCTestCase {
     private let size = CGSize(width: 1728, height: 1117)
@@ -28,8 +28,9 @@ final class OffscreenOrientationTests: XCTestCase {
         XCTAssertLessThanOrEqual(abs(p.b - rgb.b), 2, "\(message): blue \(p.b) vs \(rgb.b)")
     }
 
-    private func assertRuleIsUpright(showsStats: Bool) throws {
-        let config = Config()
+    private func assertRuleIsUpright(showsStats: Bool, position: PanelPosition) throws {
+        var config = Config()
+        config.position = position
         let layers = DashboardLayers(size: size, scale: scale, config: config, showsStats: showsStats)
         layers.apply(snapshot: .sample())
         let rule = layers.rule.frame
@@ -38,17 +39,24 @@ final class OffscreenOrientationTests: XCTestCase {
         let cx = Int((rule.midX * scale).rounded())
         let topY = Int((rule.midY * scale).rounded())
         let mirroredY = image.height - 1 - topY
+        // The rule sits just below the title at the panel's top edge, whichever corner holds the panel.
+        let panelTop = layers.title.frame.minY
+        XCTAssertLessThan(rule.minY - panelTop, 250, "the rule must be near the panel's top at \(position)")
         assertPixel(image, x: cx, yFromTop: topY, equals: (0x4C, 0xC2, 0xFF),
-                    "the rule's layout row must be accent colored")
+                    "the rule's layout row must be accent colored at \(position)")
         assertPixel(image, x: cx, yFromTop: mirroredY, equals: (0x1F, 0x3A, 0x5F),
-                    "the rule's mirrored row must be background")
+                    "the rule's mirrored row must be background at \(position)")
     }
 
-    func testOffscreenRenderPutsTheRuleAtTheTop() throws {
-        try assertRuleIsUpright(showsStats: true)
+    func testOffscreenRenderPutsTheRuleAtThePanelTop() throws {
+        for position in [PanelPosition.topLeft, .bottomRight] {
+            try assertRuleIsUpright(showsStats: true, position: position)
+        }
     }
 
-    func testFallbackRenderPutsTheRuleAtTheTop() throws {
-        try assertRuleIsUpright(showsStats: false)
+    func testFallbackRenderPutsTheRuleAtThePanelTop() throws {
+        for position in [PanelPosition.topLeft, .bottomLeft] {
+            try assertRuleIsUpright(showsStats: false, position: position)
+        }
     }
 }
